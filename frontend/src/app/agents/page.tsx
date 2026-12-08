@@ -22,9 +22,33 @@ import {
   Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { GBrainAvatar } from "@/components/GBrainAvatar";
+import { GBrainAvatar, type GBrainTheme } from "@/components/GBrainAvatar";
 import { api } from "@/lib/api";
 import type { AgentItem, AgentRunResult, ModelInfo } from "@/lib/types";
+
+function resolveAgentTheme(agent: AgentItem): GBrainTheme {
+  if (
+    agent.accent === "indigo" ||
+    agent.accent === "cyan" ||
+    agent.accent === "emerald" ||
+    agent.accent === "amber" ||
+    agent.accent === "violet"
+  ) {
+    return agent.accent;
+  }
+  switch (agent.category) {
+    case "coding":
+      return "indigo";
+    case "email":
+      return "cyan";
+    case "finance":
+      return "emerald";
+    case "monitoring":
+      return "amber";
+    default:
+      return "violet";
+  }
+}
 
 const CATEGORY_META: Record<
   string,
@@ -102,6 +126,7 @@ export default function AgentsPage() {
   const [newName, setNewName] = useState("");
   const [newRole, setNewRole] = useState("");
   const [newCategory, setNewCategory] = useState("research");
+  const [newAccent, setNewAccent] = useState<GBrainTheme>("violet");
   const [newModel, setNewModel] = useState("qwen2.5-coder:14b");
   const [newSchedule, setNewSchedule] = useState("Naponta 08:00");
   const [newDescription, setNewDescription] = useState("");
@@ -203,14 +228,7 @@ export default function AgentsPage() {
         name: newName.trim(),
         role: newRole.trim(),
         category: newCategory,
-        accent:
-          newCategory === "finance"
-            ? "emerald"
-            : newCategory === "email"
-            ? "cyan"
-            : newCategory === "monitoring"
-            ? "amber"
-            : "violet",
+        accent: newAccent,
         description: newDescription.trim(),
         system_prompt: newPrompt.trim(),
         model: newModel,
@@ -348,40 +366,44 @@ export default function AgentsPage() {
           </div>
         ) : (
           <div className="grid gap-5 lg:grid-cols-2">
-            {agents.map((agent) => {
+            {agents.map((agent, index) => {
               const meta =
                 CATEGORY_META[agent.category] || CATEGORY_META.custom;
               const Icon = meta.icon;
               const isRunning = runningAgentId === agent.id || runningAll;
+              const botTheme = resolveAgentTheme(agent);
+              const botMood = isRunning
+                ? "thinking"
+                : !agent.is_enabled
+                ? "sleep"
+                : "idle";
 
               return (
                 <div
                   key={agent.id}
                   className={`glass-panel card-interactive flex flex-col justify-between p-5 ${
                     meta.border
-                  } ${!agent.is_enabled ? "opacity-65" : ""}`}
+                  } ${!agent.is_enabled ? "opacity-75" : ""}`}
                 >
                   <div>
                     {/* Header */}
                     <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3">
-                        <div
-                          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${meta.badge}`}
-                        >
-                          <Icon
-                            className={`h-5 w-5 ${
-                              isRunning ? "animate-bounce" : ""
-                            }`}
-                          />
-                        </div>
+                      <div className="flex items-center gap-3.5">
+                        <GBrainAvatar
+                          size="md"
+                          theme={botTheme}
+                          mood={botMood}
+                          floatDelayMs={index * 450}
+                        />
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="text-sm font-semibold text-white">
                               {agent.name}
                             </h3>
                             <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${meta.badge}`}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${meta.badge}`}
                             >
+                              <Icon className="h-3 w-3" />
                               {meta.label}
                             </span>
                           </div>
@@ -522,6 +544,44 @@ export default function AgentsPage() {
             </div>
 
             <form onSubmit={handleCreateAgent} className="mt-4 space-y-3.5">
+              {/* Live Bot Color Preview */}
+              <div className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-surface-950/70 p-3.5">
+                <div className="flex items-center gap-3">
+                  <GBrainAvatar size="md" theme={newAccent} mood="idle" />
+                  <div>
+                    <p className="text-xs font-semibold text-white">
+                      {newName.trim() || "Új G-Brain Bot"}
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      Válaszd ki az ügynököd színét!
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {(
+                    [
+                      { id: "indigo", cls: "bg-indigo-500" },
+                      { id: "cyan", cls: "bg-cyan-400" },
+                      { id: "emerald", cls: "bg-emerald-400" },
+                      { id: "amber", cls: "bg-amber-400" },
+                      { id: "violet", cls: "bg-fuchsia-500" },
+                    ] as { id: GBrainTheme; cls: string }[]
+                  ).map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setNewAccent(c.id)}
+                      className={`h-6 w-6 rounded-full ${c.cls} transition ${
+                        newAccent === c.id
+                          ? "ring-2 ring-white ring-offset-2 ring-offset-surface-950 scale-110"
+                          : "opacity-60 hover:opacity-100"
+                      }`}
+                      title={c.id}
+                    />
+                  ))}
+                </div>
+              </div>
+
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs text-slate-300">
