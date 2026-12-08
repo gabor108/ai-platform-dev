@@ -233,3 +233,65 @@ class KnowledgeDoc(Base):
     tags_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     char_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
+
+
+class LearningGoal(Base):
+    __tablename__ = "learning_goals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    category: Mapped[str] = mapped_column(String(48), nullable=False, default="coding")
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    milestones_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    progress_percent: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    streak_days: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    last_studied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class Flashcard(Base):
+    __tablename__ = "flashcards"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    goal_id: Mapped[int | None] = mapped_column(ForeignKey("learning_goals.id"), nullable=True)
+    topic: Mapped[str] = mapped_column(String(120), nullable=False, default="Általános")
+    front: Mapped[str] = mapped_column(Text, nullable=False)
+    back: Mapped[str] = mapped_column(Text, nullable=False)
+    box: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    review_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    next_review_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
+    last_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class DailyHabit(Base):
+    __tablename__ = "daily_habits"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    category: Mapped[str] = mapped_column(String(48), nullable=False, default="learning")
+    target_label: Mapped[str] = mapped_column(String(80), nullable=False, default="Napi 30 perc")
+    streak_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    total_completions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_completed_date: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class DailyChallenge(Base):
+    __tablename__ = "daily_challenges"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    topic: Mapped[str] = mapped_column(String(120), nullable=False)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    hint: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    sample_solution: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    user_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ai_feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
+    score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="open")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)

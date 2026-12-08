@@ -9,6 +9,7 @@ import {
   CalendarClock,
   CheckCheck,
   Cpu,
+  GraduationCap,
   KeyRound,
   LayoutDashboard,
   MessageSquareCode,
@@ -129,6 +130,15 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         icon: CalendarClock,
         keywords: "időpontok fodrász foglalás naptár",
         run: () => router.push("/bookings"),
+      },
+      {
+        id: "nav-learning",
+        label: "Tanulás & Fejlődés (Mentor-GBrain)",
+        hint: "Útvonalak, napi kvíz, kártyák, szokások, Pomodoro",
+        group: "Oldalak",
+        icon: GraduationCap,
+        keywords: "tanulás fejlődés mentor kvíz flashcard kártya pomodoro szokás",
+        run: () => router.push("/learning"),
       },
       {
         id: "nav-knowledge",

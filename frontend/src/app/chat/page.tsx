@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  BookOpen,
   Bot,
   Code2,
   MessageSquarePlus,
@@ -49,6 +50,7 @@ export default function ChatPage() {
 
   const [selectedModel, setSelectedModel] = useState("qwen2.5-coder:14b");
   const [selectedPreset, setSelectedPreset] = useState("developer");
+  const [useKnowledge, setUseKnowledge] = useState(true);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [streamingContent, setStreamingContent] = useState("");
@@ -229,7 +231,7 @@ export default function ChatPage() {
       let acc = "";
       await api.streamConversationMessage(
         convId,
-        { content, model: selectedModel },
+        { content, model: selectedModel, use_knowledge: useKnowledge },
         {
           onDelta: (chunk) => {
             acc += chunk;
@@ -356,6 +358,19 @@ export default function ChatPage() {
                   ))}
                 </select>
               </div>
+              <button
+                type="button"
+                onClick={() => setUseKnowledge((v) => !v)}
+                title="Saját Tudásbázis dokumentumok bevonása a válaszba (RAG)"
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                  useKnowledge
+                    ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-200"
+                    : "border-white/10 bg-surface-950 text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                Tudásbázis: {useKnowledge ? "BE" : "KI"}
+              </button>
             </div>
 
             <span className="hidden items-center gap-1.5 whitespace-nowrap font-mono text-[11px] text-slate-500 xl:inline-flex">

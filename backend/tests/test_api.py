@@ -285,3 +285,81 @@ def test_knowledge_integrations_scheduler_and_briefing():
         assert briefing["active_agents"] >= 5
         assert briefing["active_memories"] >= 4
         assert briefing["knowledge_docs"] >= 2
+
+
+def test_learning_rag_chat_and_model_routing():
+    with TestClient(app) as client:
+        headers = _auth_headers(client)
+
+        # Learning summary & seeded data
+        sum_res = client.get("/api/learning/summary", headers=headers)
+        assert sum_res.status_code == 200
+        assert sum_res.json()["total_goals"] >= 2
+        assert sum_res.json()["total_flashcards"] >= 4
+
+        # Spaced repetition flashcard review
+        cards = client.get("/api/learning/flashcards", headers=headers).json()
+        review_res = client.post(
+            f"/api/learning/flashcards/{cards[0]['id']}/review",
+            headers=headers,
+            json={"rating": "good"},
+        )
+        assert review_res.status_code == 200
+        assert review_res.json()["box"] >= 2
+
+        # Generate flashcards from uploaded knowledge doc
+        docs = client.get("/api/knowledge/docs", headers=headers).json()
+        gen_res = client.post(
+            f"/api/learning/flashcards/generate-from-doc/{docs[0]['id']}",
+            headers=headers,
+        )
+        assert gen_res.status_code == 201
+        assert len(gen_res.json()) >= 1
+
+        # Toggle daily habit
+        habits = client.get("/api/learning/habits", headers=headers).json()
+        tog = client.post(
+            f"/api/learning/habits/{habits[0]['id']}/toggle-today",
+            headers=headers,
+        )
+        assert tog.status_code == 200
+        assert tog.json()["completed_today"] is True
+
+        # Daily micro-challenge submit
+        ch = client.get("/api/learning/challenge/today", headers=headers).json()
+        sub = client.post(
+            f"/api/learning/challenge/{ch['id']}/submit",
+            headers=headers,
+            json={"answer": "A blokkoló hívás leállítja az asyncio event loop-ot, ezért httpx.AsyncClient kell."},
+        )
+        assert sub.status_code == 200
+        assert sub.json()["status"] == "completed"
+        assert sub.json()["score"] >= 50
+
+        # Knowledge-augmented chat
+        conv = client.post("/api/conversations", headers=headers, json={}).json()
+        rag_chat = client.post(
+            f"/api/conversations/{conv['id']}/chat",
+            headers=headers,
+            json={
+                "content": "Mit írtam a szerver tervben az Ollamáról?",
+                "stream": False,
+                "use_knowledge": True,
+            },
+        )
+        assert rag_chat.status_code == 200
+        assert "Tudásbázis források felhasználva" in rag_chat.json()["assistant_message"]["content"]
+
+        # Model Routing
+        route_res = client.put(
+            "/api/settings/routing",
+            headers=headers,
+            json={
+                "coding_model": "qwen2.5-coder:32b",
+                "reasoning_model": "deepseek-r1:32b",
+                "fast_model": "qwen2.5:7b",
+                "cloud_fallback_enabled": True,
+            },
+        )
+        assert route_res.status_code == 200
+        assert route_res.json()["cloud_fallback_enabled"] is True

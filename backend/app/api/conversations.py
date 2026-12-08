@@ -18,7 +18,7 @@ from app.schemas.schemas import (
     MessageOut,
     WebChatSendRequest,
 )
-from app.api.knowledge import build_memory_context
+from app.api.knowledge import build_knowledge_context, build_memory_context
 from app.services.ai_provider import (
     AIProviderService,
     estimate_messages_tokens,
@@ -196,10 +196,16 @@ async def send_chat_message(
     db.commit()
     db.refresh(user_msg)
 
-    # Assemble LLM message list (injecting active personal G-Brain memories)
+    # Assemble LLM message list (injecting active personal G-Brain memories + optional Knowledge Base)
     llm_messages: list[dict[str, str]] = []
     memory_ctx = build_memory_context(db, current_user.id)
-    combined_system = (conv.system_prompt or "") + memory_ctx
+    knowledge_ctx = ""
+    matched_doc_titles: list[str] = []
+    if payload.use_knowledge:
+        knowledge_ctx, matched_doc_titles = build_knowledge_context(
+            db, current_user.id, payload.content
+        )
+    combined_system = (conv.system_prompt or "") + memory_ctx + knowledge_ctx
     if combined_system.strip():
         llm_messages.append({"role": "system", "content": combined_system.strip()})
     history = (
@@ -220,6 +226,12 @@ async def send_chat_message(
                 model=selected_model,
                 temperature=payload.temperature,
             )
+            if payload.use_knowledge and matched_doc_titles:
+                sources_str = ", ".join(f"`{t}`" for t in matched_doc_titles)
+                result.content = (
+                    f"> 📚 **Tudásbázis források felhasználva:** {sources_str}\n\n"
+                    + result.content
+                )
         except Exception as exc:
             raise HTTPException(status_code=502, detail=f"AI motor hiba: {exc}") from exc
 
@@ -268,6 +280,12 @@ async def send_chat_message(
         started = time.perf_counter()
         chunks: list[str] = []
         try:
+            if payload.use_knowledge and matched_doc_titles:
+                sources_str = ", ".join(f"`{t}`" for t in matched_doc_titles)
+                prefix = f"> 📚 **Tudásbázis források felhasználva:** {sources_str}\n\n"
+                chunks.append(prefix)
+                yield f"data: {json.dumps({'type': 'delta', 'content': prefix})}\n\n"
+
             async for delta in service.stream_chat(
                 messages=llm_messages,
                 model=selected_model,

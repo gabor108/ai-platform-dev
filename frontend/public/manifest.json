@@ -1,0 +1,17 @@
+{
+  "name": "G-Brain — Személyi AI Asszisztens & API Platform",
+  "short_name": "G-Brain",
+  "description": "Saját üzemeltetésű személyi AI operációs rendszer: ügynökök, tanulási mentor, időpontfoglaló és OpenAI-kompatibilis API.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07090e",
+  "theme_color": "#6366f1",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   BookOpen,
   Brain,
   ChevronDown,
   ChevronUp,
   FileText,
+  GraduationCap,
   Plus,
   Power,
   Search,
@@ -49,6 +51,7 @@ export default function KnowledgePage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [expandedDocIds, setExpandedDocIds] = useState<Record<number, boolean>>({});
+  const [generatingDocId, setGeneratingDocId] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   // New Memory modal
@@ -156,6 +159,18 @@ export default function KnowledgePage() {
     setDocs((prev) => prev.filter((d) => d.id !== id));
   };
 
+  const handleGenerateCards = async (doc: KnowledgeDoc) => {
+    setGeneratingDocId(doc.id);
+    try {
+      const created = await api.generateFlashcardsFromDoc(doc.id);
+      setNotice(
+        `${created.length} új Spaced Repetition tanulókártya generálva a(z) „${doc.title}” dokumentumból! Megtalálod a Tanulás & Fejlődés oldalon.`
+      );
+    } finally {
+      setGeneratingDocId(null);
+    }
+  };
+
   const activeMemories = memories.filter((m) => m.is_active).length;
 
   return (
@@ -190,11 +205,19 @@ export default function KnowledgePage() {
     >
       <div className="space-y-6">
         {notice && (
-          <div className="glass-panel flex items-center justify-between border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200 animate-page-in">
+          <div className="glass-panel flex items-center justify-between gap-3 border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200 animate-page-in">
             <span>{notice}</span>
-            <button onClick={() => setNotice(null)} className="text-emerald-300 hover:text-white">
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex shrink-0 items-center gap-2">
+              <Link
+                href="/learning"
+                className="font-medium text-rose-300 hover:underline"
+              >
+                Tanulás megnyitása →
+              </Link>
+              <button onClick={() => setNotice(null)} className="text-emerald-300 hover:text-white">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         )}
 
@@ -362,6 +385,15 @@ export default function KnowledgePage() {
                         </div>
 
                         <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            onClick={() => handleGenerateCards(doc)}
+                            disabled={generatingDocId === doc.id}
+                            title="Tanulókártyák generálása ebből a dokumentumból"
+                            className="btn-secondary px-2.5 py-1.5 text-xs text-rose-200 hover:border-rose-500/40"
+                          >
+                            <GraduationCap className="h-3.5 w-3.5 text-rose-400" />
+                            {generatingDocId === doc.id ? "Generálás..." : "Kártyák"}
+                          </button>
                           <button
                             onClick={() =>
                               setExpandedDocIds((prev) => ({

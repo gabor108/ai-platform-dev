@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
   Cpu,
+  GitFork,
   PlugZap,
   RefreshCw,
   Save,
@@ -15,6 +16,7 @@ import { AppShell } from "@/components/AppShell";
 import { api } from "@/lib/api";
 import type {
   ModelInfo,
+  ModelRouting,
   ProviderSettings,
   ProviderTestResult,
 } from "@/lib/types";
@@ -37,18 +39,37 @@ export default function ModelsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Task-based & Hybrid Model Router
+  const [routing, setRouting] = useState<ModelRouting | null>(null);
+  const [codingModel, setCodingModel] = useState("qwen2.5-coder:32b");
+  const [reasoningModel, setReasoningModel] = useState("deepseek-r1:32b");
+  const [fastModel, setFastModel] = useState("qwen2.5:7b");
+  const [cloudFallback, setCloudFallback] = useState(false);
+  const [cloudUrl, setCloudUrl] = useState("https://api.openai.com/v1");
+  const [cloudKey, setCloudKey] = useState("");
+  const [savingRouting, setSavingRouting] = useState(false);
+
   const loadData = useCallback(async () => {
     setError(null);
     try {
-      const [prov, modelList] = await Promise.all([
+      const [prov, modelList, routeCfg] = await Promise.all([
         api.getProviderSettings(),
         api.listModels().catch(() => []),
+        api.getModelRouting().catch(() => null),
       ]);
       setSettings(prov);
       setAiProvider(prov.ai_provider);
       setAiBaseUrl(prov.ai_base_url);
       setServerLabel(prov.server_label);
       setModels(modelList);
+      if (routeCfg) {
+        setRouting(routeCfg);
+        setCodingModel(routeCfg.coding_model);
+        setReasoningModel(routeCfg.reasoning_model);
+        setFastModel(routeCfg.fast_model);
+        setCloudFallback(routeCfg.cloud_fallback_enabled);
+        setCloudUrl(routeCfg.cloud_fallback_url);
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -113,6 +134,27 @@ export default function ModelsPage() {
     );
     if (settings) {
       setSettings({ ...settings, default_model: modelId });
+    }
+  };
+
+  const handleSaveRouting = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingRouting(true);
+    setNotice(null);
+    try {
+      const updated = await api.updateModelRouting({
+        coding_model: codingModel,
+        reasoning_model: reasoningModel,
+        fast_model: fastModel,
+        cloud_fallback_enabled: cloudFallback,
+        cloud_fallback_url: cloudUrl,
+        ...(cloudKey.trim() ? { cloud_fallback_key: cloudKey.trim() } : {}),
+      });
+      setRouting(updated);
+      setCloudKey("");
+      setNotice("Okos Modell-Router és Hybrid beállítások elmentve!");
+    } finally {
+      setSavingRouting(false);
     }
   };
 
@@ -274,6 +316,130 @@ export default function ModelsPage() {
               </div>
             </div>
           )}
+        </div>
+
+        {/* Smart Task-based Model Router & Hybrid Cloud Fallback */}
+        <div className="glass-panel p-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/15 text-cyan-300">
+              <GitFork className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-white">
+                Okos Modell-Router & Hybrid Mód (Lokális + Felhős Fallback)
+              </h2>
+              <p className="text-xs text-slate-400">
+                Állíts be külön optimális modellt kódolásra, mély gondolkodásra/tanításra és gyors háttér-ügynökökre.
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleSaveRouting} className="mt-5 space-y-4">
+            <div className="grid gap-4 md:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs text-slate-300">
+                  Kódolás & Refaktor modell
+                </label>
+                <select
+                  value={codingModel}
+                  onChange={(e) => setCodingModel(e.target.value)}
+                  className="input-dark font-mono text-xs"
+                >
+                  {models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-slate-300">
+                  Mély elemzés & Mentor modell
+                </label>
+                <select
+                  value={reasoningModel}
+                  onChange={(e) => setReasoningModel(e.target.value)}
+                  className="input-dark font-mono text-xs"
+                >
+                  {models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-slate-300">
+                  Gyors háttér-ügynökök modell
+                </label>
+                <select
+                  value={fastModel}
+                  onChange={(e) => setFastModel(e.target.value)}
+                  className="input-dark font-mono text-xs"
+                >
+                  {models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-white/[0.08] bg-surface-950/70 p-4">
+              <label className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={cloudFallback}
+                  onChange={(e) => setCloudFallback(e.target.checked)}
+                  className="h-4 w-4 rounded border-white/20 bg-surface-950 text-cyan-500"
+                />
+                Hybrid Felhős Fallback engedélyezése (extrém nehéz kérésnél vagy ha az otthoni gép épp alszik)
+              </label>
+
+              {cloudFallback && (
+                <div className="mt-3 grid gap-3 md:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] text-slate-400">
+                      Felhős OpenAI-kompatibilis API URL
+                    </label>
+                    <input
+                      value={cloudUrl}
+                      onChange={(e) => setCloudUrl(e.target.value)}
+                      className="input-dark font-mono text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-slate-400">
+                      Felhős API-kulcs
+                    </label>
+                    <input
+                      type="password"
+                      value={cloudKey}
+                      onChange={(e) => setCloudKey(e.target.value)}
+                      placeholder={
+                        routing?.has_cloud_fallback_key
+                          ? "•••••••• (elmentve)"
+                          : "sk-..."
+                      }
+                      className="input-dark font-mono text-xs"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={savingRouting}
+                className="btn-secondary text-xs"
+              >
+                <Save className="h-3.5 w-3.5 text-cyan-400" />
+                {savingRouting ? "Mentés..." : "Router szabályok mentése"}
+              </button>
+            </div>
+          </form>
         </div>
 
         {/* Models catalog */}

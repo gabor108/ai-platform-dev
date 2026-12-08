@@ -12,6 +12,7 @@ from app.api import (
     dashboard,
     integrations,
     knowledge,
+    learning,
     models_api,
     openai_compat,
 )
@@ -77,6 +78,7 @@ app.include_router(dashboard.router)
 app.include_router(agents.router)
 app.include_router(bookings.router)
 app.include_router(knowledge.router)
+app.include_router(learning.router)
 app.include_router(integrations.router)
 app.include_router(openai_compat.router)
 

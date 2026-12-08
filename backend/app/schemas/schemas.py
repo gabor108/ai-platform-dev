@@ -150,6 +150,7 @@ class WebChatSendRequest(BaseModel):
     model: str | None = None
     temperature: float = Field(default=0.3, ge=0.0, le=2.0)
     stream: bool = True
+    use_knowledge: bool = False
 
 
 # --- OpenAI-compatible API ---
@@ -232,9 +233,9 @@ class DashboardStatsResponse(BaseModel):
 class AgentCreate(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     role: str = Field(min_length=2, max_length=140)
-    category: Literal["coding", "email", "finance", "monitoring", "booking", "research", "custom"] = "custom"
+    category: Literal["coding", "email", "finance", "monitoring", "booking", "learning", "research", "custom"] = "custom"
     icon: str = "sparkles"
-    accent: Literal["indigo", "cyan", "emerald", "amber", "violet"] = "indigo"
+    accent: Literal["indigo", "cyan", "emerald", "amber", "violet", "rose"] = "indigo"
     description: str = ""
     system_prompt: str = Field(min_length=5)
     model: str | None = None
@@ -522,3 +523,128 @@ class DailyBriefingOut(BaseModel):
     telegram_enabled: bool
     upcoming_appointments: list[BookingAppointmentOut]
     top_pending_items: list[InboxItemOut]
+
+
+# --- Model Routing (Task-based & Hybrid Local/Cloud) ---
+class ModelRoutingOut(BaseModel):
+    coding_model: str
+    reasoning_model: str
+    fast_model: str
+    cloud_fallback_enabled: bool
+    cloud_fallback_url: str
+    has_cloud_fallback_key: bool
+
+
+class ModelRoutingUpdate(BaseModel):
+    coding_model: str | None = None
+    reasoning_model: str | None = None
+    fast_model: str | None = None
+    cloud_fallback_enabled: bool | None = None
+    cloud_fallback_url: str | None = None
+    cloud_fallback_key: str | None = None
+
+
+# --- Learning, Spaced Repetition Flashcards, Daily Habits & Micro-Challenges ---
+class MilestoneItem(BaseModel):
+    id: str
+    title: str
+    done: bool = False
+
+
+class LearningGoalCreate(BaseModel):
+    title: str = Field(min_length=2, max_length=180)
+    category: str = "coding"
+    description: str = ""
+    milestones: list[str] = Field(default_factory=list)
+
+
+class LearningGoalUpdate(BaseModel):
+    title: str | None = None
+    description: str | None = None
+    milestones: list[MilestoneItem] | None = None
+
+
+class LearningGoalOut(BaseModel):
+    id: int
+    title: str
+    category: str
+    description: str
+    milestones: list[MilestoneItem]
+    progress_percent: int
+    streak_days: int
+    last_studied_at: datetime | None
+    created_at: datetime
+
+
+class FlashcardCreate(BaseModel):
+    topic: str = Field(min_length=1, max_length=120)
+    front: str = Field(min_length=2)
+    back: str = Field(min_length=2)
+    goal_id: int | None = None
+
+
+class FlashcardReviewRequest(BaseModel):
+    rating: Literal["hard", "good", "easy"]
+
+
+class FlashcardOut(BaseModel):
+    id: int
+    goal_id: int | None
+    topic: str
+    front: str
+    back: str
+    box: int
+    review_count: int
+    next_review_at: datetime
+    last_reviewed_at: datetime | None
+    is_due: bool
+    created_at: datetime
+
+
+class DailyHabitCreate(BaseModel):
+    title: str = Field(min_length=2, max_length=160)
+    category: str = "learning"
+    target_label: str = "Napi 30 perc"
+
+
+class DailyHabitOut(BaseModel):
+    id: int
+    title: str
+    category: str
+    target_label: str
+    streak_days: int
+    total_completions: int
+    last_completed_date: str | None
+    completed_today: bool
+    is_active: bool
+    created_at: datetime
+
+
+class DailyChallengeSubmitRequest(BaseModel):
+    answer: str = Field(min_length=2)
+
+
+class DailyChallengeOut(BaseModel):
+    id: int
+    topic: str
+    question: str
+    hint: str
+    sample_solution: str
+    user_answer: str | None
+    ai_feedback: str | None
+    score: int | None
+    status: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class LearningSummaryOut(BaseModel):
+    total_goals: int
+    avg_goal_progress: int
+    due_flashcards: int
+    total_flashcards: int
+    habits_done_today: int
+    total_habits: int
+    best_streak: int
+    completed_challenges: int

@@ -47,6 +47,34 @@ def build_memory_context(db: Session, user_id: int) -> str:
     return "\n\nSzemélyes G-Brain memória és preferenciák:\n" + "\n".join(lines)
 
 
+def build_knowledge_context(db: Session, user_id: int, query_text: str) -> tuple[str, list[str]]:
+    docs = (
+        db.query(KnowledgeDoc)
+        .filter(KnowledgeDoc.user_id == user_id)
+        .order_by(KnowledgeDoc.created_at.desc())
+        .all()
+    )
+    if not docs:
+        return "", []
+
+    terms = [w.lower() for w in query_text.split() if len(w) >= 3]
+    scored: list[tuple[int, KnowledgeDoc]] = []
+    for doc in docs:
+        haystack = f"{doc.title} {doc.filename} {doc.tags_json} {doc.content}".lower()
+        score = sum(1 for t in terms if t in haystack)
+        scored.append((score, doc))
+
+    scored.sort(key=lambda item: item[0], reverse=True)
+    top_docs = [d for s, d in scored[:3] if s > 0] or [d for _, d in scored[:2]]
+
+    chunks = [
+        f"### Forrás: {d.title} ({d.filename})\n{d.content[:900]}"
+        for d in top_docs
+    ]
+    ctx = "\n\nKapcsolódó saját Tudásbázis dokumentumok:\n" + "\n\n".join(chunks)
+    return ctx, [d.title for d in top_docs]
+
+
 # --- Personal Memory Rules ---
 
 

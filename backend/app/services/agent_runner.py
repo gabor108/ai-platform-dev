@@ -9,12 +9,16 @@ from app.models.db_models import (
     Agent,
     AgentRun,
     BookingAppointment,
+    DailyHabit,
+    Flashcard,
     InboxItem,
     KnowledgeDoc,
+    LearningGoal,
     MemoryRule,
     SlotWatcher,
     UsageLog,
 )
+from app.api.learning import seed_learning_defaults
 from app.services.ai_provider import AIProviderService
 from app.services.notifier import dispatch_inbox_push
 from app.services.settings_service import get_runtime_provider_config
@@ -122,6 +126,26 @@ DEFAULT_AGENTS: list[dict] = [
         "schedule_label": "30 percenként / Emlékeztető",
         "tools": ["slot_watcher", "calendar_booking", "reminder_push", "web_booking"],
         "requires_approval": True,
+    },
+    {
+        "slug": "mentor-gbrain",
+        "name": "Mentor-GBrain",
+        "role": "Tanulási Coach, Kvíz & Szokás Mentor",
+        "category": "learning",
+        "icon": "graduation",
+        "accent": "rose",
+        "description": (
+            "Napi 5 perces gyakorlati kihívásokat ad, figyeli az esedékes Spaced Repetition "
+            "tanulókártyáidat, szokásaidat és heti fejlődési riportot készít."
+        ),
+        "system_prompt": (
+            "Te vagy a Mentor-GBrain, Gábor személyi tanulási és fejlődési coach ügynöke. "
+            "Lelkesítően, tömören és gyakorlatiasan segítsd a napi tanulást, kódolási kihívásokat és szokástartást."
+        ),
+        "model": "deepseek-r1:32b",
+        "schedule_label": "Naponta 08:30",
+        "tools": ["roadmap_planner", "quiz_generator", "spaced_repetition", "habit_coach"],
+        "requires_approval": False,
     },
 ]
 
@@ -391,6 +415,7 @@ def seed_default_agents_and_inbox(db: Session, user_id: int) -> None:
                 )
             )
 
+    seed_learning_defaults(db, user_id)
     db.commit()
 
 
@@ -479,6 +504,48 @@ async def execute_agent_run(
             )
             if instruction and instruction.strip():
                 title = f"Időpont-GBrain: {instruction.strip()[:72]}"
+        elif agent.category == "learning":
+            now = datetime.now(timezone.utc)
+            today_str = now.strftime("%Y-%m-%d")
+            cards = db.query(Flashcard).filter(Flashcard.user_id == user_id).all()
+            due_count = sum(
+                1
+                for c in cards
+                if (
+                    c.next_review_at.replace(tzinfo=timezone.utc)
+                    if c.next_review_at.tzinfo is None
+                    else c.next_review_at
+                )
+                <= now
+            )
+            habits = (
+                db.query(DailyHabit)
+                .filter(DailyHabit.user_id == user_id, DailyHabit.is_active.is_(True))
+                .all()
+            )
+            done_today = sum(1 for h in habits if h.last_completed_date == today_str)
+            goals = db.query(LearningGoal).filter(LearningGoal.user_id == user_id).all()
+            avg_prog = (
+                int(round(sum(g.progress_percent for g in goals) / len(goals)))
+                if goals
+                else 0
+            )
+            title = f"Napi fejlődési helyzetkép · {due_count} kártya vár ismétlésre"
+            summary = (
+                f"Ma {done_today}/{len(habits)} napi szokás kész, a tanulási útvonalaid átlaga {avg_prog}%. "
+                f"Szánj 5 percet a napi micro-kihívásra és az esedékes tanulókártyákra!"
+            )
+            details = (
+                f"### Mentor-GBrain Napi Coach Riport\n"
+                f"- **Esedékes tanulókártyák:** {due_count} / {len(cards)} db\n"
+                f"- **Napi szokások ma:** {done_today} / {len(habits)} kipipálva\n"
+                f"- **Aktív tanulási útvonalak:** {len(goals)} db (átlag: {avg_prog}%)\n\n"
+                f"Nyisd meg a **Tanulás & Fejlődés (`/learning`)** oldalt a mai kihíváshoz!"
+            )
+            severity = "info"
+            proposed_action = None
+            if instruction and instruction.strip():
+                title = f"Mentor-GBrain: {instruction.strip()[:72]}"
         else:
             scenarios = MOCK_SCENARIOS.get(agent.category)
             if scenarios:

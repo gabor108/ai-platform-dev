@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock,
   Code2,
+  GraduationCap,
   Mail,
   MessageSquareCode,
   Play,
@@ -33,7 +34,8 @@ function resolveAgentTheme(agent: AgentItem): GBrainTheme {
     agent.accent === "cyan" ||
     agent.accent === "emerald" ||
     agent.accent === "amber" ||
-    agent.accent === "violet"
+    agent.accent === "violet" ||
+    agent.accent === "rose"
   ) {
     return agent.accent;
   }
@@ -46,6 +48,8 @@ function resolveAgentTheme(agent: AgentItem): GBrainTheme {
       return "emerald";
     case "monitoring":
       return "amber";
+    case "learning":
+      return "rose";
     default:
       return "violet";
   }
@@ -89,6 +93,12 @@ const CATEGORY_META: Record<
     icon: CalendarClock,
     badge: "bg-violet-500/15 text-violet-300 border-violet-500/30",
     border: "hover:border-violet-500/45",
+  },
+  learning: {
+    label: "Tanulás & Mentor",
+    icon: GraduationCap,
+    badge: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+    border: "hover:border-rose-500/45",
   },
   research: {
     label: "Kutatás",
@@ -572,6 +582,7 @@ export default function AgentsPage() {
                       { id: "emerald", cls: "bg-emerald-400" },
                       { id: "amber", cls: "bg-amber-400" },
                       { id: "violet", cls: "bg-fuchsia-500" },
+                      { id: "rose", cls: "bg-rose-500" },
                     ] as { id: GBrainTheme; cls: string }[]
                   ).map((c) => (
                     <button
@@ -616,6 +627,7 @@ export default function AgentsPage() {
                     <option value="finance">Pénzügy</option>
                     <option value="monitoring">Szerver & Figyelés</option>
                     <option value="booking">Időpont & Foglalás</option>
+                    <option value="learning">Tanulás & Mentor</option>
                     <option value="research">Kutatás</option>
                     <option value="custom">Egyéni</option>
                   </select>

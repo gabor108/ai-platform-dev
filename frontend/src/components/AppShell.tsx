@@ -10,6 +10,7 @@ import {
   Bot,
   CalendarClock,
   Cpu,
+  GraduationCap,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -37,6 +38,7 @@ const NAV_ITEMS = [
   { href: "/agents", label: "G-Brain Ügynökök", icon: Bot },
   { href: "/inbox", label: "Értesítések", icon: BellRing, showBadge: true },
   { href: "/bookings", label: "Időpontok", icon: CalendarClock },
+  { href: "/learning", label: "Tanulás & Fejlődés", icon: GraduationCap },
   { href: "/knowledge", label: "Tudásbázis", icon: BookOpen },
   { href: "/integrations", label: "Integrációk", icon: Plug },
   { href: "/chat", label: "Fejlesztői AI Chat", icon: MessageSquareCode },
@@ -170,7 +172,7 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
                 G-Brain
               </p>
               <p className="text-[11px] font-mono text-slate-400">
-                v0.4 · Personal AI
+                v0.5 · Personal AI
               </p>
             </div>
           </Link>

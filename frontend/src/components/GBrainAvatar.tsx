@@ -2,7 +2,13 @@
 
 import React, { useId, useState } from "react";
 
-export type GBrainTheme = "indigo" | "cyan" | "emerald" | "amber" | "violet";
+export type GBrainTheme =
+  | "indigo"
+  | "cyan"
+  | "emerald"
+  | "amber"
+  | "violet"
+  | "rose";
 
 interface GBrainAvatarProps {
   size?: "sm" | "md" | "lg";
@@ -99,6 +105,19 @@ const THEME_PALETTES: Record<
     halo: "from-violet-500/50 via-fuchsia-500/35 to-pink-500/45",
     orbitDot: "bg-fuchsia-300 shadow-fuchsia-400",
     shadow: "drop-shadow-[0_6px_14px_rgba(168,85,247,0.45)]",
+  },
+  rose: {
+    stop0: "#fb7185",
+    stop50: "#f43f5e",
+    stop100: "#fb923c",
+    antenna: "#fecdd3",
+    spark: "#fda4af",
+    eye: "#fda4af",
+    smile: "#ffe4e6",
+    visorStroke: "rgba(253,164,175,0.45)",
+    halo: "from-rose-500/50 via-pink-500/35 to-orange-400/45",
+    orbitDot: "bg-rose-300 shadow-rose-400",
+    shadow: "drop-shadow-[0_6px_14px_rgba(244,63,94,0.45)]",
   },
 };
 

@@ -311,3 +311,81 @@ export interface DailyBriefing {
   upcoming_appointments: BookingAppointment[];
   top_pending_items: InboxItem[];
 }
+
+export interface ModelRouting {
+  coding_model: string;
+  reasoning_model: string;
+  fast_model: string;
+  cloud_fallback_enabled: boolean;
+  cloud_fallback_url: string;
+  has_cloud_fallback_key: boolean;
+}
+
+export interface MilestoneItem {
+  id: string;
+  title: string;
+  done: boolean;
+}
+
+export interface LearningGoal {
+  id: number;
+  title: string;
+  category: string;
+  description: string;
+  milestones: MilestoneItem[];
+  progress_percent: number;
+  streak_days: number;
+  last_studied_at: string | null;
+  created_at: string;
+}
+
+export interface FlashcardItem {
+  id: number;
+  goal_id: number | null;
+  topic: string;
+  front: string;
+  back: string;
+  box: number;
+  review_count: number;
+  next_review_at: string;
+  last_reviewed_at: string | null;
+  is_due: boolean;
+  created_at: string;
+}
+
+export interface DailyHabitItem {
+  id: number;
+  title: string;
+  category: string;
+  target_label: string;
+  streak_days: number;
+  total_completions: number;
+  last_completed_date: string | null;
+  completed_today: boolean;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface DailyChallengeItem {
+  id: number;
+  topic: string;
+  question: string;
+  hint: string;
+  sample_solution: string;
+  user_answer: string | null;
+  ai_feedback: string | null;
+  score: number | null;
+  status: "open" | "completed" | string;
+  created_at: string;
+}
+
+export interface LearningSummary {
+  total_goals: number;
+  avg_goal_progress: number;
+  due_flashcards: number;
+  total_flashcards: number;
+  habits_done_today: number;
+  total_habits: number;
+  best_streak: number;
+  completed_challenges: number;
+}

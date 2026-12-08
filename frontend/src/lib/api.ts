@@ -10,14 +10,21 @@ import type {
   ConversationDetail,
   ConversationSummary,
   DailyBriefing,
+  DailyChallengeItem,
+  DailyHabitItem,
   DashboardStats,
   DeveloperPreset,
+  FlashcardItem,
   InboxItem,
   InboxSummary,
   KnowledgeDoc,
+  LearningGoal,
+  LearningSummary,
   LoginResponse,
   MemoryRule,
+  MilestoneItem,
   ModelInfo,
+  ModelRouting,
   NotificationSettings,
   NotificationTestResult,
   ProviderSettings,
@@ -418,9 +425,109 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  // Model Routing (Hybrid / Task-based)
+  getModelRouting: () => request<ModelRouting>("/api/settings/routing"),
+  updateModelRouting: (payload: {
+    coding_model?: string;
+    reasoning_model?: string;
+    fast_model?: string;
+    cloud_fallback_enabled?: boolean;
+    cloud_fallback_url?: string;
+    cloud_fallback_key?: string;
+  }) =>
+    request<ModelRouting>("/api/settings/routing", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  // Learning, Flashcards, Habits & Micro-Challenges
+  getLearningSummary: () => request<LearningSummary>("/api/learning/summary"),
+  listLearningGoals: () => request<LearningGoal[]>("/api/learning/goals"),
+  createLearningGoal: (payload: {
+    title: string;
+    category?: string;
+    description?: string;
+    milestones: string[];
+  }) =>
+    request<LearningGoal>("/api/learning/goals", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateLearningGoal: (
+    id: number,
+    payload: { title?: string; description?: string; milestones?: MilestoneItem[] }
+  ) =>
+    request<LearningGoal>(`/api/learning/goals/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteLearningGoal: (id: number) =>
+    request<void>(`/api/learning/goals/${id}`, { method: "DELETE" }),
+
+  listFlashcards: (dueOnly = false) =>
+    request<FlashcardItem[]>(
+      `/api/learning/flashcards${dueOnly ? "?due_only=true" : ""}`
+    ),
+  createFlashcard: (payload: {
+    topic: string;
+    front: string;
+    back: string;
+    goal_id?: number;
+  }) =>
+    request<FlashcardItem>("/api/learning/flashcards", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  reviewFlashcard: (id: number, rating: "hard" | "good" | "easy") =>
+    request<FlashcardItem>(`/api/learning/flashcards/${id}/review`, {
+      method: "POST",
+      body: JSON.stringify({ rating }),
+    }),
+  deleteFlashcard: (id: number) =>
+    request<void>(`/api/learning/flashcards/${id}`, { method: "DELETE" }),
+  generateFlashcardsFromDoc: (docId: number) =>
+    request<FlashcardItem[]>(
+      `/api/learning/flashcards/generate-from-doc/${docId}`,
+      { method: "POST" }
+    ),
+
+  listHabits: () => request<DailyHabitItem[]>("/api/learning/habits"),
+  createHabit: (payload: {
+    title: string;
+    category?: string;
+    target_label?: string;
+  }) =>
+    request<DailyHabitItem>("/api/learning/habits", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  toggleHabitToday: (id: number) =>
+    request<DailyHabitItem>(`/api/learning/habits/${id}/toggle-today`, {
+      method: "POST",
+    }),
+  deleteHabit: (id: number) =>
+    request<void>(`/api/learning/habits/${id}`, { method: "DELETE" }),
+
+  getTodayChallenge: () =>
+    request<DailyChallengeItem>("/api/learning/challenge/today"),
+  generateNewChallenge: () =>
+    request<DailyChallengeItem>("/api/learning/challenge/new", {
+      method: "POST",
+    }),
+  submitChallengeAnswer: (id: number, answer: string) =>
+    request<DailyChallengeItem>(`/api/learning/challenge/${id}/submit`, {
+      method: "POST",
+      body: JSON.stringify({ answer }),
+    }),
+
   streamConversationMessage: async (
     conversationId: number,
-    payload: { content: string; model?: string; temperature?: number },
+    payload: {
+      content: string;
+      model?: string;
+      temperature?: number;
+      use_knowledge?: boolean;
+    },
     handlers: {
       onDelta: (chunk: string) => void;
       onDone: (message: ChatMessage, conversationTitle: string) => void;
