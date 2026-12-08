@@ -4,6 +4,8 @@ import type {
   AgentRunResult,
   ApiKeyCreated,
   ApiKeyItem,
+  BookingAppointment,
+  BookingCheckResult,
   ChatMessage,
   ConversationDetail,
   ConversationSummary,
@@ -15,6 +17,7 @@ import type {
   ModelInfo,
   ProviderSettings,
   ProviderTestResult,
+  SlotWatcher,
   UsageLogItem,
   User,
 } from "./types";
@@ -261,6 +264,71 @@ export const api = {
     }),
   markAllInboxRead: () =>
     request<{ status: string }>("/api/inbox/mark-all-read", {
+      method: "POST",
+    }),
+
+  // Bookings & Slot Watchers
+  listAppointments: () =>
+    request<BookingAppointment[]>("/api/bookings/appointments"),
+  createAppointment: (payload: {
+    title: string;
+    provider_name: string;
+    category?: string;
+    location?: string;
+    booking_url?: string;
+    starts_at: string;
+    reminder_minutes_before?: number;
+    notes?: string;
+  }) =>
+    request<BookingAppointment>("/api/bookings/appointments", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateAppointment: (
+    id: number,
+    payload: {
+      status?: "confirmed" | "pending_approval" | "completed" | "cancelled";
+      title?: string;
+      notes?: string;
+    }
+  ) =>
+    request<BookingAppointment>(`/api/bookings/appointments/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteAppointment: (id: number) =>
+    request<void>(`/api/bookings/appointments/${id}`, { method: "DELETE" }),
+
+  listWatchers: () => request<SlotWatcher[]>("/api/bookings/watchers"),
+  createWatcher: (payload: {
+    name: string;
+    provider_name: string;
+    category?: string;
+    booking_url?: string;
+    preferred_window?: string;
+    check_interval_label?: string;
+  }) =>
+    request<SlotWatcher>("/api/bookings/watchers", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateWatcher: (
+    id: number,
+    payload: {
+      is_active?: boolean;
+      preferred_window?: string;
+      check_interval_label?: string;
+    }
+  ) =>
+    request<SlotWatcher>(`/api/bookings/watchers/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteWatcher: (id: number) =>
+    request<void>(`/api/bookings/watchers/${id}`, { method: "DELETE" }),
+
+  runBookingCheckNow: () =>
+    request<BookingCheckResult>("/api/bookings/check-now", {
       method: "POST",
     }),
 

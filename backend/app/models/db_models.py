@@ -172,3 +172,38 @@ class InboxItem(Base):
     is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
+
+
+class BookingAppointment(Base):
+    __tablename__ = "booking_appointments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    provider_name: Mapped[str] = mapped_column(String(140), nullable=False)
+    category: Mapped[str] = mapped_column(String(48), nullable=False, default="fodrasz")
+    location: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    booking_url: Mapped[str] = mapped_column(String(400), nullable=False, default="")
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    reminder_minutes_before: Mapped[int] = mapped_column(Integer, nullable=False, default=1440)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="confirmed")
+    notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    reminder_sent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class SlotWatcher(Base):
+    __tablename__ = "slot_watchers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    provider_name: Mapped[str] = mapped_column(String(140), nullable=False)
+    category: Mapped[str] = mapped_column(String(48), nullable=False, default="fodrasz")
+    booking_url: Mapped[str] = mapped_column(String(400), nullable=False, default="")
+    preferred_window: Mapped[str] = mapped_column(String(200), nullable=False, default="Hétköznap 16:00 után")
+    check_interval_label: Mapped[str] = mapped_column(String(64), nullable=False, default="30 percenként")
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_found_slot: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

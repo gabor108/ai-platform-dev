@@ -7,6 +7,7 @@ from app.api import (
     agents,
     api_keys,
     auth,
+    bookings,
     conversations,
     dashboard,
     models_api,
@@ -67,6 +68,7 @@ app.include_router(models_api.router)
 app.include_router(conversations.router)
 app.include_router(dashboard.router)
 app.include_router(agents.router)
+app.include_router(bookings.router)
 app.include_router(openai_compat.router)
 
 

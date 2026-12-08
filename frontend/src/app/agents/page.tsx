@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
+  CalendarClock,
   CheckCircle2,
   Clock,
   Code2,
@@ -82,6 +83,12 @@ const CATEGORY_META: Record<
     icon: Radar,
     badge: "bg-amber-500/15 text-amber-300 border-amber-500/30",
     border: "hover:border-amber-500/45",
+  },
+  booking: {
+    label: "Időpont & Foglalás",
+    icon: CalendarClock,
+    badge: "bg-violet-500/15 text-violet-300 border-violet-500/30",
+    border: "hover:border-violet-500/45",
   },
   research: {
     label: "Kutatás",
@@ -608,6 +615,7 @@ export default function AgentsPage() {
                     <option value="email">E-mail & Naptár</option>
                     <option value="finance">Pénzügy</option>
                     <option value="monitoring">Szerver & Figyelés</option>
+                    <option value="booking">Időpont & Foglalás</option>
                     <option value="research">Kutatás</option>
                     <option value="custom">Egyéni</option>
                   </select>

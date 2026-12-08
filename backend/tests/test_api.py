@@ -187,3 +187,39 @@ def test_agents_and_proactive_inbox():
         assert decide_res.status_code == 200
         assert decide_res.json()["approval_status"] == "approved"
         assert decide_res.json()["is_read"] is True
+
+
+def test_bookings_and_slot_watchers():
+    with TestClient(app) as client:
+        headers = _auth_headers(client)
+
+        watchers_res = client.get("/api/bookings/watchers", headers=headers)
+        assert watchers_res.status_code == 200
+        assert len(watchers_res.json()) >= 1
+
+        appts_res = client.get("/api/bookings/appointments", headers=headers)
+        assert appts_res.status_code == 200
+        assert len(appts_res.json()) >= 1
+
+        # Create a custom hairdresser watcher
+        new_w = client.post(
+            "/api/bookings/watchers",
+            headers=headers,
+            json={
+                "name": "Borbélyom figyelés",
+                "provider_name": "Kovács Barber",
+                "category": "fodrasz",
+                "booking_url": "https://kovacsbarber.hu/foglalas",
+                "preferred_window": "Csütörtök vagy péntek 17:00 után",
+                "check_interval_label": "15 percenként",
+            },
+        )
+        assert new_w.status_code == 201
+
+        # Run Időpont-GBrain check-now
+        check_res = client.post("/api/bookings/check-now", headers=headers)
+        assert check_res.status_code == 200
+        data = check_res.json()
+        assert data["checked_watchers"] >= 2
+        assert data["created_notifications"] == 1
+        assert len(data["inbox_items"]) == 1

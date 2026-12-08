@@ -232,7 +232,7 @@ class DashboardStatsResponse(BaseModel):
 class AgentCreate(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     role: str = Field(min_length=2, max_length=140)
-    category: Literal["coding", "email", "finance", "monitoring", "research", "custom"] = "custom"
+    category: Literal["coding", "email", "finance", "monitoring", "booking", "research", "custom"] = "custom"
     icon: str = "sparkles"
     accent: Literal["indigo", "cyan", "emerald", "amber", "violet"] = "indigo"
     description: str = ""
@@ -336,3 +336,86 @@ class InboxSummaryOut(BaseModel):
     pending_approvals: int
     urgent_count: int
     active_agents: int
+
+
+# --- Bookings & Slot Watchers ---
+class BookingAppointmentCreate(BaseModel):
+    title: str = Field(min_length=2, max_length=160)
+    provider_name: str = Field(min_length=2, max_length=140)
+    category: str = "fodrasz"
+    location: str = ""
+    booking_url: str = ""
+    starts_at: datetime
+    reminder_minutes_before: int = Field(default=1440, ge=5, le=20160)
+    notes: str = ""
+
+
+class BookingAppointmentUpdate(BaseModel):
+    title: str | None = None
+    provider_name: str | None = None
+    location: str | None = None
+    booking_url: str | None = None
+    starts_at: datetime | None = None
+    reminder_minutes_before: int | None = Field(default=None, ge=5, le=20160)
+    status: Literal["confirmed", "pending_approval", "completed", "cancelled"] | None = None
+    notes: str | None = None
+
+
+class BookingAppointmentOut(BaseModel):
+    id: int
+    title: str
+    provider_name: str
+    category: str
+    location: str
+    booking_url: str
+    starts_at: datetime
+    reminder_minutes_before: int
+    status: str
+    notes: str
+    reminder_sent: bool
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class SlotWatcherCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    provider_name: str = Field(min_length=2, max_length=140)
+    category: str = "fodrasz"
+    booking_url: str = ""
+    preferred_window: str = "Hétköznap 16:00 után"
+    check_interval_label: str = "30 percenként"
+    is_active: bool = True
+
+
+class SlotWatcherUpdate(BaseModel):
+    name: str | None = None
+    provider_name: str | None = None
+    booking_url: str | None = None
+    preferred_window: str | None = None
+    check_interval_label: str | None = None
+    is_active: bool | None = None
+
+
+class SlotWatcherOut(BaseModel):
+    id: int
+    name: str
+    provider_name: str
+    category: str
+    booking_url: str
+    preferred_window: str
+    check_interval_label: str
+    is_active: bool
+    last_checked_at: datetime | None
+    last_found_slot: str | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class BookingCheckResultOut(BaseModel):
+    checked_watchers: int
+    upcoming_appointments: int
+    created_notifications: int
+    summary: str
+    inbox_items: list[InboxItemOut]

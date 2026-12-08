@@ -1,11 +1,18 @@
 import json
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from app.models.db_models import Agent, AgentRun, InboxItem, UsageLog
+from app.models.db_models import (
+    Agent,
+    AgentRun,
+    BookingAppointment,
+    InboxItem,
+    SlotWatcher,
+    UsageLog,
+)
 from app.services.ai_provider import AIProviderService
 from app.services.settings_service import get_runtime_provider_config
 
@@ -91,6 +98,27 @@ DEFAULT_AGENTS: list[dict] = [
         "schedule_label": "15 percenként",
         "tools": ["health_probe", "gpu_telemetry", "rate_limit_audit", "push_alert"],
         "requires_approval": False,
+    },
+    {
+        "slug": "idopont-gbrain",
+        "name": "Időpont-GBrain",
+        "role": "Időpontfoglaló & Emlékeztető Asszisztens",
+        "category": "booking",
+        "icon": "calendar",
+        "accent": "violet",
+        "description": (
+            "Figyeli a kedvenc szolgáltatóid (pl. fodrász, orvos, szerviz) szabad időpontjait, "
+            "foglalást javasol jóváhagyással, és időben szól a közelgő időpontjaidról."
+        ),
+        "system_prompt": (
+            "Te vagy az Időpont-GBrain, Gábor személyi időpontfoglaló és naptár-emlékeztető AI ügynöke. "
+            "Figyeld a megadott szolgáltatók szabad helyeit, egyeztesd a preferált idősávokkal, "
+            "és mindig kérj jóváhagyást végleges foglalás előtt."
+        ),
+        "model": "qwen2.5:7b",
+        "schedule_label": "30 percenként / Emlékeztető",
+        "tools": ["slot_watcher", "calendar_booking", "reminder_push", "web_booking"],
+        "requires_approval": True,
     },
 ]
 
@@ -207,12 +235,14 @@ def slugify(text: str) -> str:
 
 
 def seed_default_agents_and_inbox(db: Session, user_id: int) -> None:
-    existing_count = db.query(Agent).filter(Agent.user_id == user_id).count()
-    if existing_count > 0:
-        return
+    existing_agents = db.query(Agent).filter(Agent.user_id == user_id).all()
+    existing_slugs = {a.slug for a in existing_agents}
+    had_any_agent = len(existing_agents) > 0
 
     created_agents: dict[str, Agent] = {}
     for spec in DEFAULT_AGENTS:
+        if spec["slug"] in existing_slugs:
+            continue
         agent = Agent(
             user_id=user_id,
             slug=spec["slug"],
@@ -234,47 +264,83 @@ def seed_default_agents_and_inbox(db: Session, user_id: int) -> None:
         db.flush()
         created_agents[spec["category"]] = agent
 
-    # Seed 2 helpful starter inbox items so the user immediately sees proactive alerts & HITL approvals
-    finance_agent = created_agents.get("finance")
-    coding_agent = created_agents.get("coding")
-
-    if finance_agent:
-        sample_fin = MOCK_SCENARIOS["finance"][0]
+    # Seed starter booking watcher & upcoming example appointment if none exist yet
+    if db.query(SlotWatcher).filter(SlotWatcher.user_id == user_id).count() == 0:
         db.add(
-            InboxItem(
+            SlotWatcher(
                 user_id=user_id,
-                agent_id=finance_agent.id,
-                agent_name=finance_agent.name,
-                agent_category=finance_agent.category,
-                title=sample_fin["title"],
-                summary=sample_fin["summary"],
-                details=sample_fin["details"],
-                severity=sample_fin["severity"],
-                requires_approval=True,
-                approval_status="pending",
-                proposed_action=sample_fin["proposed_action"],
-                is_read=False,
+                name="Fodrászom — Szabad hely figyelés (példa)",
+                provider_name="Barber Shop (saját fodrász)",
+                category="fodrasz",
+                booking_url="https://pelda-fodrasz.hu/idopontfoglalas",
+                preferred_window="Hétköznap 16:30 után vagy szombat 09:00–12:00",
+                check_interval_label="30 percenként",
+                is_active=True,
+                last_found_slot="Péntek 17:30 (szabad)",
             )
         )
 
-    if coding_agent:
-        sample_code = MOCK_SCENARIOS["coding"][0]
+    if db.query(BookingAppointment).filter(BookingAppointment.user_id == user_id).count() == 0:
+        sample_start = (datetime.now(timezone.utc) + timedelta(hours=26)).replace(
+            minute=0, second=0, microsecond=0
+        )
         db.add(
-            InboxItem(
+            BookingAppointment(
                 user_id=user_id,
-                agent_id=coding_agent.id,
-                agent_name=coding_agent.name,
-                agent_category=coding_agent.category,
-                title=sample_code["title"],
-                summary=sample_code["summary"],
-                details=sample_code["details"],
-                severity=sample_code["severity"],
-                requires_approval=True,
-                approval_status="pending",
-                proposed_action=sample_code["proposed_action"],
-                is_read=False,
+                title="Fodrász — Hajvágás & szakálligazítás (példa)",
+                provider_name="Barber Shop (saját fodrász)",
+                category="fodrasz",
+                location="Belváros, Fő utca 12.",
+                booking_url="https://pelda-fodrasz.hu/idopontfoglalas",
+                starts_at=sample_start,
+                reminder_minutes_before=1440,
+                status="confirmed",
+                notes="Példa foglalás — szerkeszd vagy cseréld a saját időpontodra!",
             )
         )
+
+    # Seed 2 helpful starter inbox items only on brand-new user setup
+    if not had_any_agent:
+        finance_agent = created_agents.get("finance")
+        coding_agent = created_agents.get("coding")
+
+        if finance_agent:
+            sample_fin = MOCK_SCENARIOS["finance"][0]
+            db.add(
+                InboxItem(
+                    user_id=user_id,
+                    agent_id=finance_agent.id,
+                    agent_name=finance_agent.name,
+                    agent_category=finance_agent.category,
+                    title=sample_fin["title"],
+                    summary=sample_fin["summary"],
+                    details=sample_fin["details"],
+                    severity=sample_fin["severity"],
+                    requires_approval=True,
+                    approval_status="pending",
+                    proposed_action=sample_fin["proposed_action"],
+                    is_read=False,
+                )
+            )
+
+        if coding_agent:
+            sample_code = MOCK_SCENARIOS["coding"][0]
+            db.add(
+                InboxItem(
+                    user_id=user_id,
+                    agent_id=coding_agent.id,
+                    agent_name=coding_agent.name,
+                    agent_category=coding_agent.category,
+                    title=sample_code["title"],
+                    summary=sample_code["summary"],
+                    details=sample_code["details"],
+                    severity=sample_code["severity"],
+                    requires_approval=True,
+                    approval_status="pending",
+                    proposed_action=sample_code["proposed_action"],
+                    is_read=False,
+                )
+            )
 
     db.commit()
 
@@ -299,38 +365,104 @@ async def execute_agent_run(
     completion_tokens = 0
 
     if config.ai_provider == "mock":
-        scenarios = MOCK_SCENARIOS.get(agent.category)
-        if scenarios:
-            pick = scenarios[agent.run_count % len(scenarios)]
-            title = pick["title"]
-            summary = pick["summary"]
-            details = pick["details"]
-            severity = pick["severity"]
-            proposed_action = pick["proposed_action"] if agent.requires_approval else None
-            if instruction and instruction.strip():
-                title = f"{agent.name}: {instruction.strip()[:72]}"
-                summary = (
-                    f"Egyedi utasítás feldolgozva ({agent.model} · Demo mód): "
-                    f"{pick['summary']}"
+        if agent.category == "booking":
+            now = datetime.now(timezone.utc)
+            watchers = (
+                db.query(SlotWatcher)
+                .filter(SlotWatcher.user_id == user_id, SlotWatcher.is_active.is_(True))
+                .all()
+            )
+            upcoming = (
+                db.query(BookingAppointment)
+                .filter(
+                    BookingAppointment.user_id == user_id,
+                    BookingAppointment.status == "confirmed",
+                    BookingAppointment.starts_at >= now,
                 )
-        else:
-            title = f"{agent.name} jelentés"
-            summary = (
-                f"A(z) {agent.name} sikeresen lefutott"
-                + (f" a következő feladatra: „{instruction.strip()}”." if instruction else ".")
+                .order_by(BookingAppointment.starts_at.asc())
+                .all()
             )
+            watcher_lines = [
+                f"- **{w.provider_name}** ({w.preferred_window}) — talált szabad hely: `{w.last_found_slot or 'Péntek 17:30'}`"
+                for w in watchers
+            ]
+            upcoming_lines = []
+            for appt in upcoming[:5]:
+                dt = appt.starts_at
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                hours_left = max(1, int((dt - now).total_seconds() // 3600))
+                upcoming_lines.append(
+                    f"- **{appt.title}** ({appt.provider_name}) — ~{hours_left} óra múlva"
+                )
+            for w in watchers:
+                w.last_checked_at = now
+                if not w.last_found_slot:
+                    w.last_found_slot = "Péntek 17:30 (szabad)"
+
+            first_watcher = watchers[0] if watchers else None
+            if first_watcher:
+                title = f"Szabad időpont találat: {first_watcher.provider_name} ({first_watcher.last_found_slot or 'Péntek 17:30'})"
+                summary = (
+                    f"Az Időpont-GBrain {len(watchers)} aktív figyelőt és {len(upcoming)} közelgő foglalást ellenőrzött. "
+                    f"A(z) {first_watcher.provider_name} szolgáltatónál van a preferenciádnak megfelelő szabad időpont!"
+                )
+                proposed_action = (
+                    f"Időpont lefoglalása itt: {first_watcher.provider_name} — {first_watcher.last_found_slot or 'Péntek 17:30'}"
+                    if agent.requires_approval
+                    else None
+                )
+                severity = "warning"
+            else:
+                title = f"Közelgő időpont emlékeztető ({len(upcoming)} aktív foglalás)"
+                summary = (
+                    f"Jelenleg {len(upcoming)} közelgő időpontod van rögzítve. Adj hozzá szabad hely figyelőt az Időpontok oldalon!"
+                )
+                proposed_action = None
+                severity = "info"
+
             details = (
-                f"### Feladat összefoglaló\n"
-                f"- **Szerep:** {agent.role}\n"
-                f"- **Modell:** `{agent.model}`\n"
-                f"- **Állapot:** Demo módban ellenőrizve, kész az éles AI szerver csatlakoztatására."
+                "### Figyelt szolgáltatók (szabad időpontok)\n"
+                + ("\n".join(watcher_lines) if watcher_lines else "- Nincs aktív figyelő.")
+                + "\n\n### Közelgő lefoglalt időpontjaid\n"
+                + ("\n".join(upcoming_lines) if upcoming_lines else "- Nincs közelgő foglalás.")
+                + "\n\n> *Amint az erős AI-gépen bekötjük a webes foglaló / Google Naptár MCP eszközt, az Időpont-GBrain valódi élő foglalási oldalakat is automatikusan figyel és jóváhagyásod után lefoglal.*"
             )
-            severity = "info"
-            proposed_action = (
-                f"Javasolt következő lépés végrehajtása ({agent.name})"
-                if agent.requires_approval
-                else None
-            )
+            if instruction and instruction.strip():
+                title = f"Időpont-GBrain: {instruction.strip()[:72]}"
+        else:
+            scenarios = MOCK_SCENARIOS.get(agent.category)
+            if scenarios:
+                pick = scenarios[agent.run_count % len(scenarios)]
+                title = pick["title"]
+                summary = pick["summary"]
+                details = pick["details"]
+                severity = pick["severity"]
+                proposed_action = pick["proposed_action"] if agent.requires_approval else None
+                if instruction and instruction.strip():
+                    title = f"{agent.name}: {instruction.strip()[:72]}"
+                    summary = (
+                        f"Egyedi utasítás feldolgozva ({agent.model} · Demo mód): "
+                        f"{pick['summary']}"
+                    )
+            else:
+                title = f"{agent.name} jelentés"
+                summary = (
+                    f"A(z) {agent.name} sikeresen lefutott"
+                    + (f" a következő feladatra: „{instruction.strip()}”." if instruction else ".")
+                )
+                details = (
+                    f"### Feladat összefoglaló\n"
+                    f"- **Szerep:** {agent.role}\n"
+                    f"- **Modell:** `{agent.model}`\n"
+                    f"- **Állapot:** Demo módban ellenőrizve, kész az éles AI szerver csatlakoztatására."
+                )
+                severity = "info"
+                proposed_action = (
+                    f"Javasolt következő lépés végrehajtása ({agent.name})"
+                    if agent.requires_approval
+                    else None
+                )
 
         prompt_tokens = 120
         completion_tokens = 165

@@ -213,3 +213,40 @@ export interface InboxSummary {
   urgent_count: number;
   active_agents: number;
 }
+
+export interface BookingAppointment {
+  id: number;
+  title: string;
+  provider_name: string;
+  category: string;
+  location: string;
+  booking_url: string;
+  starts_at: string;
+  reminder_minutes_before: number;
+  status: "confirmed" | "pending_approval" | "completed" | "cancelled" | string;
+  notes: string;
+  reminder_sent: boolean;
+  created_at: string;
+}
+
+export interface SlotWatcher {
+  id: number;
+  name: string;
+  provider_name: string;
+  category: string;
+  booking_url: string;
+  preferred_window: string;
+  check_interval_label: string;
+  is_active: boolean;
+  last_checked_at: string | null;
+  last_found_slot: string | null;
+  created_at: string;
+}
+
+export interface BookingCheckResult {
+  checked_watchers: number;
+  upcoming_appointments: number;
+  created_notifications: number;
+  summary: string;
+  inbox_items: InboxItem[];
+}
