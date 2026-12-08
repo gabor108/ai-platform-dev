@@ -1,0 +1,189 @@
+import os
+import tempfile
+
+# Use isolated temp SQLite DB for tests before importing app
+_tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+_tmp_db.close()
+os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db.name}"
+os.environ["AI_PROVIDER"] = "mock"
+
+from fastapi.testclient import TestClient  # noqa: E402
+from app.main import app  # noqa: E402
+
+
+def _auth_headers(client: TestClient) -> dict[str, str]:
+    resp = client.post(
+        "/api/auth/login",
+        json={"email": "admin@aiplatform.local", "password": "Admin1234!"},
+    )
+    assert resp.status_code == 200
+    token = resp.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_health_and_root():
+    with TestClient(app) as client:
+        r_root = client.get("/")
+        assert r_root.status_code == 200
+        assert r_root.json()["ai_provider"] == "mock"
+
+        r_health = client.get("/health")
+        assert r_health.status_code == 200
+        assert r_health.json()["status"] == "healthy"
+
+
+def test_auth_api_keys_and_openai_compat():
+    with TestClient(app) as client:
+        headers = _auth_headers(client)
+
+        # Create API key
+        create_res = client.post(
+            "/api/keys",
+            headers=headers,
+            json={"name": "VS Code Dev Key", "rate_limit_per_min": 5},
+        )
+        assert create_res.status_code == 201
+        key_data = create_res.json()
+        secret_key = key_data["secret_key"]
+        assert secret_key.startswith("sai_")
+
+        # List API keys (secret must not leak in list)
+        list_res = client.get("/api/keys", headers=headers)
+        assert list_res.status_code == 200
+        assert "secret_key" not in list_res.json()[0]
+
+        # OpenAI-compatible /v1/models
+        api_headers = {"Authorization": f"Bearer {secret_key}"}
+        models_res = client.get("/v1/models", headers=api_headers)
+        assert models_res.status_code == 200
+        assert models_res.json()["object"] == "list"
+        assert len(models_res.json()["data"]) >= 1
+
+        # OpenAI-compatible /v1/chat/completions (non-streaming)
+        chat_res = client.post(
+            "/v1/chat/completions",
+            headers=api_headers,
+            json={
+                "model": "qwen2.5-coder:14b",
+                "messages": [{"role": "user", "content": "Írj egy FastAPI végpontot!"}],
+                "stream": False,
+            },
+        )
+        assert chat_res.status_code == 200
+        body = chat_res.json()
+        assert body["object"] == "chat.completion"
+        assert "FastAPI" in body["choices"][0]["message"]["content"]
+        assert body["usage"]["total_tokens"] > 0
+
+        # OpenAI-compatible /v1/chat/completions (streaming)
+        with client.stream(
+            "POST",
+            "/v1/chat/completions",
+            headers=api_headers,
+            json={
+                "model": "qwen2.5-coder:14b",
+                "messages": [{"role": "user", "content": "Adj egy React komponenst"}],
+                "stream": True,
+            },
+        ) as stream_res:
+            assert stream_res.status_code == 200
+            raw_text = "".join(stream_res.iter_text())
+            assert "chat.completion.chunk" in raw_text
+            assert "[DONE]" in raw_text
+
+        # Revoke API key and verify rejection
+        patch_res = client.patch(
+            f"/api/keys/{key_data['id']}",
+            headers=headers,
+            json={"is_active": False},
+        )
+        assert patch_res.status_code == 200
+        rejected = client.get("/v1/models", headers=api_headers)
+        assert rejected.status_code == 401
+
+
+def test_conversations_and_dashboard():
+    with TestClient(app) as client:
+        headers = _auth_headers(client)
+
+        conv_res = client.post(
+            "/api/conversations",
+            headers=headers,
+            json={"preset_id": "developer"},
+        )
+        assert conv_res.status_code == 201
+        conv_id = conv_res.json()["id"]
+
+        msg_res = client.post(
+            f"/api/conversations/{conv_id}/chat",
+            headers=headers,
+            json={"content": "Hogyan optimalizáljak PostgreSQL indexet?", "stream": False},
+        )
+        assert msg_res.status_code == 200
+        assert "CREATE INDEX" in msg_res.json()["assistant_message"]["content"]
+
+        stats_res = client.get("/api/dashboard/stats", headers=headers)
+        assert stats_res.status_code == 200
+        stats = stats_res.json()
+        assert stats["total_requests"] >= 1
+        assert stats["telemetry"]["status"] == "demo"
+        assert len(stats["daily_series"]) == 7
+
+        test_conn = client.post("/api/settings/provider/test", headers=headers)
+        assert test_conn.status_code == 200
+        assert test_conn.json()["ok"] is True
+
+
+def test_agents_and_proactive_inbox():
+    with TestClient(app) as client:
+        headers = _auth_headers(client)
+
+        # Starter agents seeded automatically
+        agents_res = client.get("/api/agents", headers=headers)
+        assert agents_res.status_code == 200
+        agent_list = agents_res.json()
+        assert len(agent_list) >= 4
+
+        # Create custom agent
+        create_res = client.post(
+            "/api/agents",
+            headers=headers,
+            json={
+                "name": "Kutató-GBrain",
+                "role": "Tech hírfigyelő",
+                "category": "research",
+                "accent": "violet",
+                "system_prompt": "Figyeld a legfrissebb AI híreket magyarul.",
+                "schedule_label": "Naponta 09:00",
+                "tools": ["web_search"],
+                "requires_approval": True,
+            },
+        )
+        assert create_res.status_code == 201
+        custom_id = create_res.json()["id"]
+
+        # Run single agent
+        run_res = client.post(
+            f"/api/agents/{custom_id}/run",
+            headers=headers,
+            json={"instruction": "Nézd meg a legújabb lokális LLM trendeket!"},
+        )
+        assert run_res.status_code == 200
+        run_data = run_res.json()
+        assert run_data["agent"]["run_count"] == 1
+        item_id = run_data["inbox_item"]["id"]
+        assert run_data["inbox_item"]["approval_status"] == "pending"
+
+        # Inbox summary & decision
+        summary_res = client.get("/api/inbox/summary", headers=headers)
+        assert summary_res.status_code == 200
+        assert summary_res.json()["pending_approvals"] >= 1
+
+        decide_res = client.post(
+            f"/api/inbox/{item_id}/decision",
+            headers=headers,
+            json={"decision": "approved", "note": "Mehet!"},
+        )
+        assert decide_res.status_code == 200
+        assert decide_res.json()["approval_status"] == "approved"
+        assert decide_res.json()["is_read"] is True

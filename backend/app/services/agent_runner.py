@@ -1,0 +1,433 @@
+import json
+import re
+import time
+from datetime import datetime, timezone
+
+from sqlalchemy.orm import Session
+
+from app.models.db_models import Agent, AgentRun, InboxItem, UsageLog
+from app.services.ai_provider import AIProviderService
+from app.services.settings_service import get_runtime_provider_config
+
+
+DEFAULT_AGENTS: list[dict] = [
+    {
+        "slug": "kod-gbrain",
+        "name": "Kód-GBrain",
+        "role": "Senior Fejlesztő & Code Review Agent",
+        "category": "coding",
+        "icon": "code",
+        "accent": "indigo",
+        "description": (
+            "Átnézi a friss kódot, kiszűri a biztonsági és teljesítménybeli kockázatokat, "
+            "és kész refaktor / teszt javaslatokat készít."
+        ),
+        "system_prompt": (
+            "Te vagy a Kód-GBrain, Gábor személyes fejlesztő és code-review AI ügynöke. "
+            "Mindig magyarul, tömören és akcióorientáltan jelentsd a talált hibákat, refaktor-lehetőségeket "
+            "és konkrét kódlépéseket."
+        ),
+        "model": "qwen2.5-coder:14b",
+        "schedule_label": "Git push / Manuális",
+        "tools": ["git_diff", "code_review", "security_scan", "test_runner"],
+        "requires_approval": True,
+    },
+    {
+        "slug": "postas-gbrain",
+        "name": "Postás-GBrain",
+        "role": "E-mail, Naptár & Prioritás Asszisztens",
+        "category": "email",
+        "icon": "mail",
+        "accent": "cyan",
+        "description": (
+            "Kiszűri a fontos leveleket a zajból, összefoglalja a sürgős teendőket, "
+            "és kész válaszpiszkozatokat javasol jóváhagyásra."
+        ),
+        "system_prompt": (
+            "Te vagy a Postás-GBrain, Gábor e-mail és naptár személyi asszisztense. "
+            "Különítsd el a sürgős, döntést igénylő ügyeket a hírlevelektől, és írj rövid, udvarias választervezeteket."
+        ),
+        "model": "qwen2.5:7b",
+        "schedule_label": "30 percenként",
+        "tools": ["imap_readonly", "calendar_sync", "draft_reply", "telegram_alert"],
+        "requires_approval": True,
+    },
+    {
+        "slug": "penz-gbrain",
+        "name": "Pénz-GBrain",
+        "role": "Pénzügyi, Számla & Kiadásfigyelő Agent",
+        "category": "finance",
+        "icon": "wallet",
+        "accent": "emerald",
+        "description": (
+            "Figyeli a számlákat, előfizetéseket és költségkereteket; azonnal jelez szokatlan terhelés "
+            "vagy közelgő fizetési határidő esetén."
+        ),
+        "system_prompt": (
+            "Te vagy a Pénz-GBrain, Gábor személyi pénzügyi elemző ügynöke. "
+            "Kategorizáld a kiadásokat, szűrd ki a duplikált vagy szokatlan tételeket, és emeld ki a közelgő határidőket."
+        ),
+        "model": "deepseek-r1:32b",
+        "schedule_label": "Naponta 08:00",
+        "tools": ["invoice_parser", "budget_guard", "anomaly_detector"],
+        "requires_approval": True,
+    },
+    {
+        "slug": "orszem-gbrain",
+        "name": "Őrszem-GBrain",
+        "role": "Szerver, GPU & Infrastruktúra Figyelő",
+        "category": "monitoring",
+        "icon": "radar",
+        "accent": "amber",
+        "description": (
+            "Ellenőrzi az otthoni AI szerver elérhetőségét, az API válaszidőket, "
+            "a hibaarányt és a GPU/VRAM terhelést."
+        ),
+        "system_prompt": (
+            "Te vagy az Őrszem-GBrain, Gábor infrastruktúra- és AI-szerver figyelő ügynöke. "
+            "Jelents minden elérhetőségi, válaszidő- vagy erőforrás-anomáliát tömör diagnosztikával."
+        ),
+        "model": "qwen2.5:7b",
+        "schedule_label": "15 percenként",
+        "tools": ["health_probe", "gpu_telemetry", "rate_limit_audit", "push_alert"],
+        "requires_approval": False,
+    },
+]
+
+
+MOCK_SCENARIOS: dict[str, list[dict]] = {
+    "coding": [
+        {
+            "title": "API rate-limit & JWT biztonsági ellenőrzés kész",
+            "summary": "A G-Brain backend minden `/v1/*` végpontján aktív a kulcsonkénti rate limiting és a SHA-256 hash ellenőrzés. 1 javaslat: éles indulás előtt cseréld a `JWT_SECRET_KEY`-t 64 karakteres kulcsra.",
+            "details": (
+                "### Elemzett területek\n"
+                "- `backend/app/core/security.py` — `scrypt` jelszóhash és `hmac.compare_digest` rendben.\n"
+                "- `backend/app/api/openai_compat.py` — `X-RateLimit-*` fejlécek helyesen visszaadva.\n"
+                "- **Teendő élesítéshez:** generálj új `JWT_SECRET_KEY`-t a `.env` fájlban és kapcsold be a Cloudflare Tunnel-t."
+            ),
+            "severity": "info",
+            "proposed_action": "Automatikus biztonsági checklist generálása a `docs/deploy-checklist.md` fájlba",
+        },
+        {
+            "title": "FastAPI async optimalizálási lehetőség észlelve",
+            "summary": "A dashboard statisztika 6 külön SQL lekérdezést futtat; nagyobb forgalomnál egyetlen aggregált lekérdezéssel ~40% idő spórolható.",
+            "details": (
+                "### Refaktor javaslat\n"
+                "Amint több tízezer `usage_logs` sor összegyűlik PostgreSQL-ben, érdemes `created_at DESC` indexet "
+                "és összevont aggregációt alkalmazni a `/api/dashboard/stats` végponton."
+            ),
+            "severity": "warning",
+            "proposed_action": "PostgreSQL migrációs index script előkészítése a `usage_logs` táblához",
+        },
+    ],
+    "email": [
+        {
+            "title": "2 fontos üzenet kiemelve · 14 hírlevél kiszűrve (Demo)",
+            "summary": "Érkezett egy szállítási értesítő a hamarosan érkező hardverről, valamint egy domain-megújítási emlékeztető. Válaszpiszkozat elkészítve.",
+            "details": (
+                "### Sürgős elemek (szimulált demo riport)\n"
+                "1. **Futárszolgálat / Hardver rendelés** — várható kézbesítési ablak visszaigazolása szükséges.\n"
+                "2. **Domain / Cloudflare beállítás** — DNS rekordok ellenőrzése az AI API publikálása előtt.\n\n"
+                "> *Amint bekötöd az IMAP/Gmail MCP csatlakozót, a Postás-GBrain a valódi beérkező leveleidet dolgozza fel.*"
+            ),
+            "severity": "warning",
+            "proposed_action": "Válaszpiszkozat mentése a hardver szállítási időpont megerősítéséhez",
+        },
+        {
+            "title": "Reggeli naptár & fókusz blokk összefoglaló (Demo)",
+            "summary": "Ma 2 szabad fejlesztői blokkod van (10:00–12:00 és 15:00–17:30). Javasolt prioritás: új AI szerver előkészítés.",
+            "details": (
+                "### Napi terv javaslat\n"
+                "- **10:00–12:00:** G-Brain Agent integrációk és API-kulcs tesztelés.\n"
+                "- **15:00–17:30:** Docker Compose + Cloudflare Tunnel előkészítése az érkező géphez."
+            ),
+            "severity": "info",
+            "proposed_action": "Fókusz blokkok rögzítése a naptárban (jóváhagyás után)",
+        },
+    ],
+    "finance": [
+        {
+            "title": "Közelgő felhő & előfizetés kiadás ellenőrzés (Demo)",
+            "summary": "A havi fejlesztői/AI eszköz kiadásaid 18%-kal csökkenthetők, amint a saját erős gépen futó G-Brain kiváltja a külső API-előfizetéseket.",
+            "details": (
+                "### Pénzügyi megállapítások (szimulált demo riport)\n"
+                "- **Külső AI előfizetések:** havi ~20–40 EUR megtakarítható lokális modellekkel.\n"
+                "- **Közelgő számla:** domain + VPS/DNS megújítás várható a hónap végén.\n"
+                "- **Szabály:** 50 000 Ft feletti szokatlan terhelésnél azonnali `urgent` riasztás aktív."
+            ),
+            "severity": "urgent",
+            "proposed_action": "Havi költségkeret-riport exportálása és ismétlődő előfizetések megjelölése felülvizsgálatra",
+        },
+        {
+            "title": "Számla-kategorizálás rendben, nincs anomália (Demo)",
+            "summary": "Az elmúlt 7 nap tételei a beállított költségkereten belül maradtak, duplikált terhelés nem található.",
+            "details": (
+                "### Összefoglaló\n"
+                "- Duplikált előfizetés: **0 db**\n"
+                "- Költségkeret kihasználtság: **62%**\n"
+                "- Következő automatikus ellenőrzés: holnap 08:00."
+            ),
+            "severity": "info",
+            "proposed_action": "Heti pénzügyi összefoglaló archiválása",
+        },
+    ],
+    "monitoring": [
+        {
+            "title": "G-Brain API & AI Motor állapot: Stabil (Demo mód)",
+            "summary": "A backend `/health` végpont hibamentes, 0% hibaarány, és a jelenlegi gépedet 0% lokális AI terhelés éri. Kész az új GPU szerver csatlakoztatására.",
+            "details": (
+                "### Infrastruktúra ellenőrzés\n"
+                "- Backend API: **Online (HTTP 200)**\n"
+                "- AI Provider mód: **Mock (Demo)** — 0% helyi CPU/GPU terhelés\n"
+                "- Ajánlás: az új gép érkezésekor állítsd `ollama` vagy `openai_compatible` módra a *Modellek & Szerver* oldalon."
+            ),
+            "severity": "info",
+            "proposed_action": None,
+        },
+        {
+            "title": "Válaszidő & API-kulcs audit rendben",
+            "summary": "Minden aktív API-kulcs normál terhelés alatt működik, sikertelen autentikációs hullám nem volt.",
+            "details": (
+                "### Biztonsági telemetria\n"
+                "- Rate limit túllépések: **0**\n"
+                "- Gyanús 401/403 próbálkozások: **0**\n"
+                "- Adatbázis kapcsolat: **Egészséges**"
+            ),
+            "severity": "info",
+            "proposed_action": None,
+        },
+    ],
+}
+
+
+def slugify(text: str) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9]+", "-", text.lower()).strip("-")
+    return cleaned[:48] or "custom-agent"
+
+
+def seed_default_agents_and_inbox(db: Session, user_id: int) -> None:
+    existing_count = db.query(Agent).filter(Agent.user_id == user_id).count()
+    if existing_count > 0:
+        return
+
+    created_agents: dict[str, Agent] = {}
+    for spec in DEFAULT_AGENTS:
+        agent = Agent(
+            user_id=user_id,
+            slug=spec["slug"],
+            name=spec["name"],
+            role=spec["role"],
+            category=spec["category"],
+            icon=spec["icon"],
+            accent=spec["accent"],
+            description=spec["description"],
+            system_prompt=spec["system_prompt"],
+            model=spec["model"],
+            schedule_label=spec["schedule_label"],
+            tools_json=json.dumps(spec["tools"]),
+            requires_approval=spec["requires_approval"],
+            is_enabled=True,
+            last_status="ok",
+        )
+        db.add(agent)
+        db.flush()
+        created_agents[spec["category"]] = agent
+
+    # Seed 2 helpful starter inbox items so the user immediately sees proactive alerts & HITL approvals
+    finance_agent = created_agents.get("finance")
+    coding_agent = created_agents.get("coding")
+
+    if finance_agent:
+        sample_fin = MOCK_SCENARIOS["finance"][0]
+        db.add(
+            InboxItem(
+                user_id=user_id,
+                agent_id=finance_agent.id,
+                agent_name=finance_agent.name,
+                agent_category=finance_agent.category,
+                title=sample_fin["title"],
+                summary=sample_fin["summary"],
+                details=sample_fin["details"],
+                severity=sample_fin["severity"],
+                requires_approval=True,
+                approval_status="pending",
+                proposed_action=sample_fin["proposed_action"],
+                is_read=False,
+            )
+        )
+
+    if coding_agent:
+        sample_code = MOCK_SCENARIOS["coding"][0]
+        db.add(
+            InboxItem(
+                user_id=user_id,
+                agent_id=coding_agent.id,
+                agent_name=coding_agent.name,
+                agent_category=coding_agent.category,
+                title=sample_code["title"],
+                summary=sample_code["summary"],
+                details=sample_code["details"],
+                severity=sample_code["severity"],
+                requires_approval=True,
+                approval_status="pending",
+                proposed_action=sample_code["proposed_action"],
+                is_read=False,
+            )
+        )
+
+    db.commit()
+
+
+async def execute_agent_run(
+    db: Session,
+    agent: Agent,
+    user_id: int,
+    trigger: str = "manual",
+    instruction: str | None = None,
+) -> tuple[AgentRun, InboxItem]:
+    config = get_runtime_provider_config(db)
+    started = time.perf_counter()
+
+    title = f"{agent.name} ellenőrzés kész"
+    summary = ""
+    details = ""
+    severity = "info"
+    proposed_action: str | None = None
+    tokens_used = 0
+    prompt_tokens = 0
+    completion_tokens = 0
+
+    if config.ai_provider == "mock":
+        scenarios = MOCK_SCENARIOS.get(agent.category)
+        if scenarios:
+            pick = scenarios[agent.run_count % len(scenarios)]
+            title = pick["title"]
+            summary = pick["summary"]
+            details = pick["details"]
+            severity = pick["severity"]
+            proposed_action = pick["proposed_action"] if agent.requires_approval else None
+            if instruction and instruction.strip():
+                title = f"{agent.name}: {instruction.strip()[:72]}"
+                summary = (
+                    f"Egyedi utasítás feldolgozva ({agent.model} · Demo mód): "
+                    f"{pick['summary']}"
+                )
+        else:
+            title = f"{agent.name} jelentés"
+            summary = (
+                f"A(z) {agent.name} sikeresen lefutott"
+                + (f" a következő feladatra: „{instruction.strip()}”." if instruction else ".")
+            )
+            details = (
+                f"### Feladat összefoglaló\n"
+                f"- **Szerep:** {agent.role}\n"
+                f"- **Modell:** `{agent.model}`\n"
+                f"- **Állapot:** Demo módban ellenőrizve, kész az éles AI szerver csatlakoztatására."
+            )
+            severity = "info"
+            proposed_action = (
+                f"Javasolt következő lépés végrehajtása ({agent.name})"
+                if agent.requires_approval
+                else None
+            )
+
+        prompt_tokens = 120
+        completion_tokens = 165
+        tokens_used = prompt_tokens + completion_tokens
+        latency_ms = max(85, int((time.perf_counter() - started) * 1000) + 140)
+    else:
+        user_task = (
+            instruction.strip()
+            if instruction and instruction.strip()
+            else f"Futtass egy gyors proaktív ellenőrzést a szerepköröd ({agent.role}) alapján, és adj tömör magyar összefoglalót."
+        )
+        llm_messages = [
+            {
+                "role": "system",
+                "content": (
+                    f"{agent.system_prompt}\n\n"
+                    "Válaszolj strukturáltan magyarul. Az első sor legyen egy rövid cím, "
+                    "utána egy 2-3 mondatos összefoglaló és konkrét javaslat."
+                ),
+            },
+            {"role": "user", "content": user_task},
+        ]
+        result = await AIProviderService(config).chat(
+            messages=llm_messages,
+            model=agent.model or config.default_model,
+            temperature=0.3,
+        )
+        lines = [line.strip() for line in result.content.splitlines() if line.strip()]
+        title = (lines[0].lstrip("#* ").strip()[:140]) if lines else f"{agent.name} jelentés"
+        summary = " ".join(lines[1:3])[:400] if len(lines) > 1 else result.content[:400]
+        details = result.content
+        severity = "warning" if agent.requires_approval else "info"
+        proposed_action = (
+            f"{agent.name} javasolt művelet jóváhagyása"
+            if agent.requires_approval
+            else None
+        )
+        prompt_tokens = result.prompt_tokens
+        completion_tokens = result.completion_tokens
+        tokens_used = prompt_tokens + completion_tokens
+        latency_ms = result.latency_ms
+
+    needs_approval = bool(agent.requires_approval and proposed_action)
+    run_status = "needs_approval" if needs_approval else "completed"
+
+    run = AgentRun(
+        agent_id=agent.id,
+        user_id=user_id,
+        trigger=trigger,
+        status=run_status,
+        summary=summary,
+        findings_count=1,
+        latency_ms=latency_ms,
+        tokens_used=tokens_used,
+    )
+    db.add(run)
+    db.flush()
+
+    inbox_item = InboxItem(
+        user_id=user_id,
+        agent_id=agent.id,
+        agent_name=agent.name,
+        agent_category=agent.category,
+        run_id=run.id,
+        title=title,
+        summary=summary,
+        details=details,
+        severity=severity,
+        requires_approval=needs_approval,
+        approval_status="pending" if needs_approval else "none",
+        proposed_action=proposed_action,
+        is_read=False,
+    )
+    db.add(inbox_item)
+
+    agent.run_count += 1
+    agent.last_run_at = datetime.now(timezone.utc)
+    agent.last_status = "alert" if needs_approval or severity in ("warning", "urgent") else "ok"
+
+    db.add(
+        UsageLog(
+            user_id=user_id,
+            api_key_name=f"Agent · {agent.name}",
+            endpoint=f"/api/agents/{agent.id}/run",
+            model=agent.model or config.default_model,
+            provider=config.ai_provider,
+            status_code=200,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=tokens_used,
+            latency_ms=latency_ms,
+            source="agent",
+        )
+    )
+
+    db.commit()
+    db.refresh(agent)
+    db.refresh(run)
+    db.refresh(inbox_item)
+    return run, inbox_item

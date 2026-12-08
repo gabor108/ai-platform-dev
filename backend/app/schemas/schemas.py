@@ -1,0 +1,338 @@
+from datetime import datetime
+from typing import Any, Literal
+from pydantic import BaseModel, Field
+
+
+# --- Auth ---
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class UserOut(BaseModel):
+    id: int
+    email: str
+    name: str
+    role: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserOut
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8)
+
+
+# --- API Keys ---
+class ApiKeyCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    rate_limit_per_min: int = Field(default=60, ge=1, le=10000)
+    expires_in_days: int | None = Field(default=None, ge=1, le=3650)
+
+
+class ApiKeyUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    rate_limit_per_min: int | None = Field(default=None, ge=1, le=10000)
+    is_active: bool | None = None
+
+
+class ApiKeyOut(BaseModel):
+    id: int
+    name: str
+    key_prefix: str
+    rate_limit_per_min: int
+    is_active: bool
+    request_count: int
+    last_used_at: datetime | None
+    expires_at: datetime | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class ApiKeyCreateResponse(ApiKeyOut):
+    secret_key: str
+
+
+# --- Models & Provider Settings ---
+class ModelInfo(BaseModel):
+    id: str
+    name: str
+    provider: str
+    parameter_size: str = "N/A"
+    context_length: int = 32768
+    quantization: str = "Q4_K_M"
+    category: str = "coding"
+    description: str = ""
+    status: str = "ready"
+    is_default: bool = False
+
+
+class ProviderSettingsOut(BaseModel):
+    ai_provider: Literal["mock", "ollama", "openai_compatible"]
+    ai_base_url: str
+    has_upstream_api_key: bool
+    default_model: str
+    server_label: str = "Távoli AI Szerver"
+
+
+class ProviderSettingsUpdate(BaseModel):
+    ai_provider: Literal["mock", "ollama", "openai_compatible"]
+    ai_base_url: str = Field(min_length=1, max_length=500)
+    ai_upstream_api_key: str | None = None
+    default_model: str | None = None
+    server_label: str | None = None
+
+
+class ProviderTestResponse(BaseModel):
+    ok: bool
+    provider: str
+    base_url: str
+    latency_ms: int
+    models_found: int
+    message: str
+
+
+# --- Conversations & Web Chat ---
+class ConversationCreate(BaseModel):
+    title: str = "Új beszélgetés"
+    model: str | None = None
+    preset_id: str = "developer"
+    system_prompt: str | None = None
+
+
+class ConversationUpdate(BaseModel):
+    title: str | None = None
+    model: str | None = None
+    preset_id: str | None = None
+    system_prompt: str | None = None
+
+
+class MessageOut(BaseModel):
+    id: int
+    role: str
+    content: str
+    model: str | None
+    prompt_tokens: int
+    completion_tokens: int
+    latency_ms: int
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class ConversationOut(BaseModel):
+    id: int
+    title: str
+    model: str
+    preset_id: str
+    system_prompt: str
+    created_at: datetime
+    updated_at: datetime
+    message_count: int = 0
+
+    model_config = {"from_attributes": True}
+
+
+class ConversationDetailOut(ConversationOut):
+    messages: list[MessageOut] = []
+
+
+class WebChatSendRequest(BaseModel):
+    content: str = Field(min_length=1)
+    model: str | None = None
+    temperature: float = Field(default=0.3, ge=0.0, le=2.0)
+    stream: bool = True
+
+
+# --- OpenAI-compatible API ---
+class OpenAIMessage(BaseModel):
+    role: Literal["system", "user", "assistant"]
+    content: str
+
+
+class OpenAIChatCompletionRequest(BaseModel):
+    model: str | None = None
+    messages: list[OpenAIMessage] = Field(min_length=1)
+    temperature: float = Field(default=0.3, ge=0.0, le=2.0)
+    max_tokens: int | None = Field(default=None, ge=1, le=32768)
+    stream: bool = False
+
+
+# --- Dashboard & Logs ---
+class UsageLogOut(BaseModel):
+    id: int
+    api_key_name: str
+    endpoint: str
+    model: str
+    provider: str
+    status_code: int
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    latency_ms: int
+    source: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class DailyUsagePoint(BaseModel):
+    date: str
+    requests: int
+    tokens: int
+    avg_latency_ms: int
+
+
+class ModelUsageShare(BaseModel):
+    model: str
+    requests: int
+    tokens: int
+
+
+class TelemetrySnapshot(BaseModel):
+    provider: str
+    server_label: str
+    status: str  # demo | online | offline
+    is_simulated: bool
+    endpoint: str
+    gpu_name: str
+    cpu_percent: float
+    ram_used_gb: float
+    ram_total_gb: float
+    vram_used_gb: float
+    vram_total_gb: float
+    gpu_util_percent: float
+    loaded_models: list[str]
+
+
+class DashboardStatsResponse(BaseModel):
+    total_requests: int
+    requests_today: int
+    total_tokens: int
+    avg_latency_ms: int
+    error_rate_percent: float
+    active_api_keys: int
+    total_conversations: int
+    daily_series: list[DailyUsagePoint]
+    model_breakdown: list[ModelUsageShare]
+    telemetry: TelemetrySnapshot
+    recent_logs: list[UsageLogOut]
+    extra: dict[str, Any] = {}
+
+
+# --- Multi-Agent & Proactive Inbox ---
+class AgentCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    role: str = Field(min_length=2, max_length=140)
+    category: Literal["coding", "email", "finance", "monitoring", "research", "custom"] = "custom"
+    icon: str = "sparkles"
+    accent: Literal["indigo", "cyan", "emerald", "amber", "violet"] = "indigo"
+    description: str = ""
+    system_prompt: str = Field(min_length=5)
+    model: str | None = None
+    schedule_label: str = "Manuális"
+    tools: list[str] = Field(default_factory=list)
+    requires_approval: bool = True
+    is_enabled: bool = True
+
+
+class AgentUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    role: str | None = Field(default=None, min_length=2, max_length=140)
+    description: str | None = None
+    system_prompt: str | None = None
+    model: str | None = None
+    schedule_label: str | None = None
+    tools: list[str] | None = None
+    requires_approval: bool | None = None
+    is_enabled: bool | None = None
+
+
+class AgentOut(BaseModel):
+    id: int
+    slug: str
+    name: str
+    role: str
+    category: str
+    icon: str
+    accent: str
+    description: str
+    system_prompt: str
+    model: str
+    schedule_label: str
+    tools: list[str]
+    requires_approval: bool
+    is_enabled: bool
+    run_count: int
+    last_run_at: datetime | None
+    last_status: str
+    created_at: datetime
+
+
+class AgentRunRequest(BaseModel):
+    instruction: str | None = None
+
+
+class AgentRunOut(BaseModel):
+    id: int
+    agent_id: int
+    trigger: str
+    status: str
+    summary: str
+    findings_count: int
+    latency_ms: int
+    tokens_used: int
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class InboxItemOut(BaseModel):
+    id: int
+    agent_id: int | None
+    agent_name: str
+    agent_category: str
+    run_id: int | None
+    title: str
+    summary: str
+    details: str
+    severity: str
+    requires_approval: bool
+    approval_status: str
+    proposed_action: str | None
+    action_note: str | None
+    is_read: bool
+    resolved_at: datetime | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AgentRunResultOut(BaseModel):
+    agent: AgentOut
+    run: AgentRunOut
+    inbox_item: InboxItemOut
+
+
+class InboxDecisionRequest(BaseModel):
+    decision: Literal["approved", "rejected"]
+    note: str | None = None
+
+
+class InboxReadRequest(BaseModel):
+    is_read: bool = True
+
+
+class InboxSummaryOut(BaseModel):
+    unread_count: int
+    pending_approvals: int
+    urgent_count: int
+    active_agents: int
