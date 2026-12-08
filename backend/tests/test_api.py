@@ -223,3 +223,65 @@ def test_bookings_and_slot_watchers():
         assert data["checked_watchers"] >= 2
         assert data["created_notifications"] == 1
         assert len(data["inbox_items"]) == 1
+
+
+def test_knowledge_integrations_scheduler_and_briefing():
+    with TestClient(app) as client:
+        headers = _auth_headers(client)
+
+        # Starter memories & knowledge docs
+        mem_res = client.get("/api/knowledge/memories", headers=headers)
+        assert mem_res.status_code == 200
+        assert len(mem_res.json()) >= 3
+
+        create_mem = client.post(
+            "/api/knowledge/memories",
+            headers=headers,
+            json={
+                "title": "Kedvenc kávé",
+                "content": "Reggel erős eszpresszót iszom.",
+                "category": "preference",
+            },
+        )
+        assert create_mem.status_code == 201
+
+        create_doc = client.post(
+            "/api/knowledge/docs",
+            headers=headers,
+            json={
+                "title": "Projekt jegyzet",
+                "filename": "notes.md",
+                "category": "notes",
+                "content": "G-Brain RAG dokumentum teszt tartalom.",
+                "tags": ["rag", "teszt"],
+            },
+        )
+        assert create_doc.status_code == 201
+
+        search_docs = client.get("/api/knowledge/docs?q=RAG", headers=headers)
+        assert search_docs.status_code == 200
+        assert len(search_docs.json()) >= 1
+
+        # Integrations & Scheduler
+        notif_get = client.get("/api/integrations/notifications", headers=headers)
+        assert notif_get.status_code == 200
+
+        sched_get = client.get("/api/integrations/scheduler", headers=headers)
+        assert sched_get.status_code == 200
+        assert sched_get.json()["running"] is True
+
+        sched_put = client.put(
+            "/api/integrations/scheduler",
+            headers=headers,
+            json={"enabled": True, "interval_seconds": 120},
+        )
+        assert sched_put.status_code == 200
+        assert sched_put.json()["interval_seconds"] == 120
+
+        # Daily Briefing
+        briefing_res = client.get("/api/dashboard/briefing", headers=headers)
+        assert briefing_res.status_code == 200
+        briefing = briefing_res.json()
+        assert briefing["active_agents"] >= 5
+        assert briefing["active_memories"] >= 4
+        assert briefing["knowledge_docs"] >= 2

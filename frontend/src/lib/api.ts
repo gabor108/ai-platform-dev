@@ -9,14 +9,20 @@ import type {
   ChatMessage,
   ConversationDetail,
   ConversationSummary,
+  DailyBriefing,
   DashboardStats,
   DeveloperPreset,
   InboxItem,
   InboxSummary,
+  KnowledgeDoc,
   LoginResponse,
+  MemoryRule,
   ModelInfo,
+  NotificationSettings,
+  NotificationTestResult,
   ProviderSettings,
   ProviderTestResult,
+  SchedulerStatus,
   SlotWatcher,
   UsageLogItem,
   User,
@@ -330,6 +336,86 @@ export const api = {
   runBookingCheckNow: () =>
     request<BookingCheckResult>("/api/bookings/check-now", {
       method: "POST",
+    }),
+
+  // Daily Briefing
+  getDailyBriefing: () => request<DailyBriefing>("/api/dashboard/briefing"),
+
+  // Memory & Knowledge Base
+  listMemories: () => request<MemoryRule[]>("/api/knowledge/memories"),
+  createMemory: (payload: {
+    title: string;
+    content: string;
+    category: string;
+  }) =>
+    request<MemoryRule>("/api/knowledge/memories", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateMemory: (
+    id: number,
+    payload: { title?: string; content?: string; category?: string; is_active?: boolean }
+  ) =>
+    request<MemoryRule>(`/api/knowledge/memories/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteMemory: (id: number) =>
+    request<void>(`/api/knowledge/memories/${id}`, { method: "DELETE" }),
+
+  listDocs: (params?: { q?: string; category?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.q) qs.set("q", params.q);
+    if (params?.category) qs.set("category", params.category);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return request<KnowledgeDoc[]>(`/api/knowledge/docs${suffix}`);
+  },
+  createDoc: (payload: {
+    title: string;
+    filename?: string;
+    category?: string;
+    content: string;
+    tags?: string[];
+  }) =>
+    request<KnowledgeDoc>("/api/knowledge/docs", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteDoc: (id: number) =>
+    request<void>(`/api/knowledge/docs/${id}`, { method: "DELETE" }),
+
+  // Integrations & Scheduler
+  getNotificationSettings: () =>
+    request<NotificationSettings>("/api/integrations/notifications"),
+  updateNotificationSettings: (payload: {
+    telegram_enabled?: boolean;
+    telegram_bot_token?: string;
+    telegram_chat_id?: string;
+    webhook_enabled?: boolean;
+    webhook_url?: string;
+    notify_on_urgent?: boolean;
+    notify_on_approval?: boolean;
+    notify_on_reminders?: boolean;
+  }) =>
+    request<NotificationSettings>("/api/integrations/notifications", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  testNotification: (channel: "telegram" | "webhook") =>
+    request<NotificationTestResult>(
+      `/api/integrations/notifications/test?channel=${channel}`,
+      { method: "POST" }
+    ),
+
+  getSchedulerStatus: () =>
+    request<SchedulerStatus>("/api/integrations/scheduler"),
+  updateSchedulerStatus: (payload: {
+    enabled: boolean;
+    interval_seconds?: number;
+  }) =>
+    request<SchedulerStatus>("/api/integrations/scheduler", {
+      method: "PUT",
+      body: JSON.stringify(payload),
     }),
 
   streamConversationMessage: async (

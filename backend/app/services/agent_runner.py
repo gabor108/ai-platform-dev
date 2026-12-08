@@ -10,10 +10,13 @@ from app.models.db_models import (
     AgentRun,
     BookingAppointment,
     InboxItem,
+    KnowledgeDoc,
+    MemoryRule,
     SlotWatcher,
     UsageLog,
 )
 from app.services.ai_provider import AIProviderService
+from app.services.notifier import dispatch_inbox_push
 from app.services.settings_service import get_runtime_provider_config
 
 
@@ -299,6 +302,52 @@ def seed_default_agents_and_inbox(db: Session, user_id: int) -> None:
             )
         )
 
+    # Seed starter personal memory rules & knowledge doc if none exist yet
+    if db.query(MemoryRule).filter(MemoryRule.user_id == user_id).count() == 0:
+        starter_memories = [
+            MemoryRule(
+                user_id=user_id,
+                title="Alapértelmezett nyelv & fejlesztői stílus",
+                content="Mindig magyarul, tömören és gyakorlatiasan válaszolj, tiszta Python (FastAPI) és TypeScript (Next.js) kódpéldákkal.",
+                category="coding",
+                is_active=True,
+            ),
+            MemoryRule(
+                user_id=user_id,
+                title="Időpontfoglalási preferencia",
+                content="Fodrász és személyes ügyintézés esetén hétköznap 16:30 után vagy szombat délelőtt a legjobb.",
+                category="schedule",
+                is_active=True,
+            ),
+            MemoryRule(
+                user_id=user_id,
+                title="Pénzügyi riasztási küszöb",
+                content="50 000 Ft feletti szokatlan vagy ismétlődő terhelésnél azonnal sürgős értesítést kérek.",
+                category="finance",
+                is_active=True,
+            ),
+        ]
+        db.add_all(starter_memories)
+
+    if db.query(KnowledgeDoc).filter(KnowledgeDoc.user_id == user_id).count() == 0:
+        sample_doc_content = (
+            "# G-Brain Otthoni AI Szerver Terv\n\n"
+            "- **Cél:** Saját erős GPU-s AI szerver futtatása otthon, publikus HTTPS elérés Cloudflare Tunnel-lel.\n"
+            "- **Ajánlott kódoló modellek:** `qwen2.5-coder:32b`, `qwen2.5-coder:14b`, `deepseek-r1:32b`.\n"
+            "- **Biztonság:** Nincs nyitott port az internetre, minden API-kulcs SHA-256 hash-elve tárolva.\n"
+        )
+        db.add(
+            KnowledgeDoc(
+                user_id=user_id,
+                title="G-Brain AI Szerver & Architektúra Jegyzet",
+                filename="g-brain-szerver-terv.md",
+                category="architecture",
+                content=sample_doc_content,
+                tags_json=json.dumps(["g-brain", "szerver", "ollama", "cloudflare"]),
+                char_count=len(sample_doc_content),
+            )
+        )
+
     # Seed 2 helpful starter inbox items only on brand-new user setup
     if not had_any_agent:
         finance_agent = created_agents.get("finance")
@@ -562,4 +611,10 @@ async def execute_agent_run(
     db.refresh(agent)
     db.refresh(run)
     db.refresh(inbox_item)
+
+    try:
+        await dispatch_inbox_push(db, inbox_item)
+    except Exception:
+        pass
+
     return run, inbox_item

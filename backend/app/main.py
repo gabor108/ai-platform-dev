@@ -10,6 +10,8 @@ from app.api import (
     bookings,
     conversations,
     dashboard,
+    integrations,
+    knowledge,
     models_api,
     openai_compat,
 )
@@ -18,6 +20,7 @@ from app.core.database import Base, SessionLocal, engine
 from app.core.security import hash_password
 from app.models.db_models import User
 from app.services.agent_runner import seed_default_agents_and_inbox
+from app.services.scheduler import scheduler
 from app.services.settings_service import get_runtime_provider_config
 
 
@@ -44,7 +47,11 @@ def init_db_and_seed() -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db_and_seed()
-    yield
+    scheduler.start()
+    try:
+        yield
+    finally:
+        await scheduler.stop()
 
 
 app = FastAPI(
@@ -69,6 +76,8 @@ app.include_router(conversations.router)
 app.include_router(dashboard.router)
 app.include_router(agents.router)
 app.include_router(bookings.router)
+app.include_router(knowledge.router)
+app.include_router(integrations.router)
 app.include_router(openai_compat.router)
 
 

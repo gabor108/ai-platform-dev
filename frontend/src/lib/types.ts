@@ -250,3 +250,64 @@ export interface BookingCheckResult {
   summary: string;
   inbox_items: InboxItem[];
 }
+
+export interface MemoryRule {
+  id: number;
+  title: string;
+  content: string;
+  category: "preference" | "coding" | "schedule" | "finance" | "general" | string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface KnowledgeDoc {
+  id: number;
+  title: string;
+  filename: string;
+  category: string;
+  content: string;
+  tags: string[];
+  char_count: number;
+  created_at: string;
+}
+
+export interface NotificationSettings {
+  telegram_enabled: boolean;
+  telegram_chat_id: string;
+  has_telegram_token: boolean;
+  webhook_enabled: boolean;
+  webhook_url: string;
+  notify_on_urgent: boolean;
+  notify_on_approval: boolean;
+  notify_on_reminders: boolean;
+}
+
+export interface NotificationTestResult {
+  ok: boolean;
+  channel: string;
+  message: string;
+}
+
+export interface SchedulerStatus {
+  enabled: boolean;
+  running: boolean;
+  interval_seconds: number;
+  last_tick_at: string | null;
+  total_ticks: number;
+  auto_reminders_sent: number;
+  auto_agent_runs: number;
+}
+
+export interface DailyBriefing {
+  greeting: string;
+  headline: string;
+  active_agents: number;
+  pending_approvals: number;
+  unread_notifications: number;
+  active_memories: number;
+  knowledge_docs: number;
+  scheduler_enabled: boolean;
+  telegram_enabled: boolean;
+  upcoming_appointments: BookingAppointment[];
+  top_pending_items: InboxItem[];
+}

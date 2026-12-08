@@ -18,6 +18,7 @@ from app.schemas.schemas import (
     MessageOut,
     WebChatSendRequest,
 )
+from app.api.knowledge import build_memory_context
 from app.services.ai_provider import (
     AIProviderService,
     estimate_messages_tokens,
@@ -195,10 +196,12 @@ async def send_chat_message(
     db.commit()
     db.refresh(user_msg)
 
-    # Assemble LLM message list
+    # Assemble LLM message list (injecting active personal G-Brain memories)
     llm_messages: list[dict[str, str]] = []
-    if conv.system_prompt:
-        llm_messages.append({"role": "system", "content": conv.system_prompt})
+    memory_ctx = build_memory_context(db, current_user.id)
+    combined_system = (conv.system_prompt or "") + memory_ctx
+    if combined_system.strip():
+        llm_messages.append({"role": "system", "content": combined_system.strip()})
     history = (
         db.query(Message)
         .filter(Message.conversation_id == conv.id)

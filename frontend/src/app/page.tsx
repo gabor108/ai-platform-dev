@@ -5,6 +5,9 @@ import Link from "next/link";
 import {
   Activity,
   ArrowUpRight,
+  BellRing,
+  BookOpen,
+  CalendarClock,
   Clock,
   Cpu,
   Gauge,
@@ -16,9 +19,10 @@ import {
   Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { GBrainAvatar } from "@/components/GBrainAvatar";
 import { StatCard } from "@/components/StatCard";
 import { api } from "@/lib/api";
-import type { DashboardStats } from "@/lib/types";
+import type { DailyBriefing, DashboardStats } from "@/lib/types";
 
 function formatNumber(n: number): string {
   return new Intl.NumberFormat("hu-HU").format(n);
@@ -62,19 +66,36 @@ function MeterBar({
 
 export default function DashboardPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [briefing, setBriefing] = useState<DailyBriefing | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [runningDaily, setRunningDaily] = useState(false);
 
   const loadStats = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     try {
-      const data = await api.getDashboardStats();
+      const [data, brief] = await Promise.all([
+        api.getDashboardStats(),
+        api.getDailyBriefing().catch(() => null),
+      ]);
       setStats(data);
+      setBriefing(brief);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, []);
+
+  const handleDailyRun = async () => {
+    setRunningDaily(true);
+    try {
+      await api.runAllAgents();
+      window.dispatchEvent(new Event("gbrain:inbox-updated"));
+      await loadStats(true);
+    } finally {
+      setRunningDaily(false);
+    }
+  };
 
   useEffect(() => {
     loadStats();
@@ -119,35 +140,112 @@ export default function DashboardPage() {
         </div>
       ) : (
         <div className="space-y-6">
-          {/* Demo / Server Readiness Banner */}
-          {stats.telemetry.is_simulated && (
-            <div className="glass-panel flex flex-col justify-between gap-4 border-indigo-500/30 bg-gradient-to-r from-indigo-500/10 via-surface-900/90 to-cyan-500/10 p-5 md:flex-row md:items-center">
-              <div className="flex items-start gap-3.5">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/25">
-                  <Server className="h-5 w-5" />
-                </div>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-sm font-semibold text-white">
-                      Demo (Mock) mód aktív — 0% helyi AI-terhelés
-                    </h2>
-                    <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[10px] text-amber-300">
-                      VÁRAKOZÁS AZ ÚJ AI GÉPRE
-                    </span>
+          {/* G-Brain Daily Briefing Hero */}
+          {briefing && (
+            <div className="glass-panel border-indigo-500/30 bg-gradient-to-r from-indigo-500/12 via-surface-900/90 to-cyan-500/10 p-5">
+              <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+                <div className="flex items-center gap-4">
+                  <GBrainAvatar
+                    size="md"
+                    mood={
+                      runningDaily
+                        ? "thinking"
+                        : briefing.pending_approvals > 0
+                        ? "alert"
+                        : "idle"
+                    }
+                  />
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-base font-semibold text-white">
+                        {briefing.greeting}
+                      </h2>
+                      <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] text-emerald-300">
+                        {briefing.active_agents} ÜGYNÖK AKTÍV
+                      </span>
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] ${
+                          briefing.scheduler_enabled
+                            ? "border-cyan-500/30 bg-cyan-500/15 text-cyan-300"
+                            : "border-white/10 bg-white/[0.04] text-slate-400"
+                        }`}
+                      >
+                        ÜTEMEZŐ: {briefing.scheduler_enabled ? "BE" : "KI"}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-300">
+                      {briefing.headline}
+                    </p>
                   </div>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Minden funkció (Web AI Chat, OpenAI-kompatibilis API, API-kulcsok, naplózás) teljes értékűen tesztelhető.
-                    Amint megérkezik az erős géped, a <strong className="text-slate-200">Modellek & Szerver</strong> oldalon 1 perc alatt rákapcsolhatod.
-                  </p>
+                </div>
+
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <button
+                    onClick={handleDailyRun}
+                    disabled={runningDaily}
+                    className="btn-primary text-xs"
+                  >
+                    <Zap className="h-3.5 w-3.5" />
+                    {runningDaily ? "Ellenőrzés..." : "Napi G-Brain Ellenőrzés"}
+                  </button>
+                  <Link href="/models" className="btn-secondary text-xs">
+                    <Server className="h-3.5 w-3.5 text-amber-300" />
+                    Szerver
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </Link>
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <Link href="/api-keys" className="btn-secondary text-xs">
-                  API-kulcs készítés
+
+              {/* 3 quick briefing highlights */}
+              <div className="mt-4 grid gap-3 border-t border-white/[0.08] pt-4 md:grid-cols-3">
+                <Link
+                  href="/bookings"
+                  className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-surface-950/60 px-3.5 py-2.5 hover:border-violet-500/40 transition"
+                >
+                  <CalendarClock className="h-4 w-4 shrink-0 text-violet-400" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-slate-400">
+                      Következő időpont
+                    </p>
+                    <p className="truncate text-xs font-medium text-white">
+                      {briefing.upcoming_appointments[0]
+                        ? briefing.upcoming_appointments[0].title
+                        : "Nincs közelgő foglalás"}
+                    </p>
+                  </div>
                 </Link>
-                <Link href="/models" className="btn-primary text-xs">
-                  Szerver beállítása
-                  <ArrowUpRight className="h-3.5 w-3.5" />
+
+                <Link
+                  href="/inbox"
+                  className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-surface-950/60 px-3.5 py-2.5 hover:border-amber-500/40 transition"
+                >
+                  <BellRing className="h-4 w-4 shrink-0 text-amber-400" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-slate-400">
+                      Jóváhagyásra vár
+                    </p>
+                    <p className="truncate text-xs font-medium text-white">
+                      {briefing.pending_approvals > 0
+                        ? `${briefing.pending_approvals} ügynök-javaslat (${briefing.unread_notifications} olvasatlan)`
+                        : "Minden jóváhagyás rendezve"}
+                    </p>
+                  </div>
+                </Link>
+
+                <Link
+                  href="/knowledge"
+                  className="flex items-center gap-3 rounded-xl border border-white/[0.07] bg-surface-950/60 px-3.5 py-2.5 hover:border-cyan-500/40 transition"
+                >
+                  <BookOpen className="h-4 w-4 shrink-0 text-cyan-400" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-slate-400">
+                      Memória & Tudásbázis
+                    </p>
+                    <p className="truncate text-xs font-medium text-white">
+                      {briefing.active_memories} aktív szabály ·{" "}
+                      {briefing.knowledge_docs} dokumentum
+                    </p>
+                  </div>
                 </Link>
               </div>
             </div>

@@ -7,14 +7,29 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.models.db_models import ApiKey, Conversation, UsageLog, User
+from app.models.db_models import (
+    Agent,
+    ApiKey,
+    BookingAppointment,
+    Conversation,
+    InboxItem,
+    KnowledgeDoc,
+    MemoryRule,
+    UsageLog,
+    User,
+)
 from app.schemas.schemas import (
+    BookingAppointmentOut,
+    DailyBriefingOut,
     DailyUsagePoint,
     DashboardStatsResponse,
+    InboxItemOut,
     ModelUsageShare,
     UsageLogOut,
 )
 from app.services.ai_provider import AIProviderService
+from app.services.notifier import get_notification_config
+from app.services.scheduler import scheduler
 from app.services.settings_service import get_runtime_provider_config
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
@@ -144,3 +159,105 @@ def list_usage_logs(
 
     logs = query.order_by(UsageLog.created_at.desc()).limit(limit).all()
     return [UsageLogOut.model_validate(item) for item in logs]
+
+
+@router.get("/briefing", response_model=DailyBriefingOut)
+def get_daily_briefing(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    now = datetime.now(timezone.utc)
+    local_hour = datetime.now().hour
+    if local_hour < 11:
+        greeting = "Jó reggelt, Gábor!"
+    elif local_hour < 18:
+        greeting = "Szia Gábor!"
+    else:
+        greeting = "Szép estét, Gábor!"
+
+    active_agents = (
+        db.query(func.count(Agent.id))
+        .filter(Agent.user_id == current_user.id, Agent.is_enabled.is_(True))
+        .scalar()
+        or 0
+    )
+    pending_approvals = (
+        db.query(func.count(InboxItem.id))
+        .filter(
+            InboxItem.user_id == current_user.id,
+            InboxItem.approval_status == "pending",
+        )
+        .scalar()
+        or 0
+    )
+    unread_notifications = (
+        db.query(func.count(InboxItem.id))
+        .filter(InboxItem.user_id == current_user.id, InboxItem.is_read.is_(False))
+        .scalar()
+        or 0
+    )
+    active_memories = (
+        db.query(func.count(MemoryRule.id))
+        .filter(MemoryRule.user_id == current_user.id, MemoryRule.is_active.is_(True))
+        .scalar()
+        or 0
+    )
+    knowledge_docs = (
+        db.query(func.count(KnowledgeDoc.id))
+        .filter(KnowledgeDoc.user_id == current_user.id)
+        .scalar()
+        or 0
+    )
+
+    upcoming_appointments = (
+        db.query(BookingAppointment)
+        .filter(
+            BookingAppointment.user_id == current_user.id,
+            BookingAppointment.status == "confirmed",
+            BookingAppointment.starts_at >= now,
+        )
+        .order_by(BookingAppointment.starts_at.asc())
+        .limit(3)
+        .all()
+    )
+    top_pending = (
+        db.query(InboxItem)
+        .filter(
+            InboxItem.user_id == current_user.id,
+            InboxItem.approval_status == "pending",
+        )
+        .order_by(InboxItem.created_at.desc())
+        .limit(3)
+        .all()
+    )
+
+    sched_enabled, _ = scheduler.get_config()
+    notif_cfg = get_notification_config(db)
+
+    if pending_approvals > 0 and upcoming_appointments:
+        headline = (
+            f"{pending_approvals} jóváhagyásra váró ügynök-javaslatod és "
+            f"{len(upcoming_appointments)} közelgő időpontod van."
+        )
+    elif pending_approvals > 0:
+        headline = f"{pending_approvals} ügynök-javaslat vár a jóváhagyásodra az Inboxban."
+    elif upcoming_appointments:
+        headline = f"{len(upcoming_appointments)} közelgő lefoglalt időpontod van a naptárban."
+    else:
+        headline = "Minden rendben és tiszta! Az aktív G-Brain ügynökök készen állnak."
+
+    return DailyBriefingOut(
+        greeting=greeting,
+        headline=headline,
+        active_agents=int(active_agents),
+        pending_approvals=int(pending_approvals),
+        unread_notifications=int(unread_notifications),
+        active_memories=int(active_memories),
+        knowledge_docs=int(knowledge_docs),
+        scheduler_enabled=sched_enabled,
+        telegram_enabled=bool(notif_cfg["telegram_enabled"]),
+        upcoming_appointments=[
+            BookingAppointmentOut.model_validate(a) for a in upcoming_appointments
+        ],
+        top_pending_items=[InboxItemOut.model_validate(i) for i in top_pending],
+    )

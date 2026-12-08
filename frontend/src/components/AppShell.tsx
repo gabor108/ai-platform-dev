@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   BellRing,
+  BookOpen,
   Bot,
   CalendarClock,
   Cpu,
@@ -14,9 +15,12 @@ import {
   LogOut,
   Menu,
   MessageSquareCode,
+  Plug,
   ScrollText,
+  Search,
   X,
 } from "lucide-react";
+import { CommandPalette } from "@/components/CommandPalette";
 import { GBrainAvatar } from "@/components/GBrainAvatar";
 import { api, clearToken, getToken } from "@/lib/api";
 import type { InboxSummary, ProviderSettings, User } from "@/lib/types";
@@ -33,6 +37,8 @@ const NAV_ITEMS = [
   { href: "/agents", label: "G-Brain Ügynökök", icon: Bot },
   { href: "/inbox", label: "Értesítések", icon: BellRing, showBadge: true },
   { href: "/bookings", label: "Időpontok", icon: CalendarClock },
+  { href: "/knowledge", label: "Tudásbázis", icon: BookOpen },
+  { href: "/integrations", label: "Integrációk", icon: Plug },
   { href: "/chat", label: "Fejlesztői AI Chat", icon: MessageSquareCode },
   { href: "/api-keys", label: "API-kulcsok", icon: KeyRound },
   { href: "/models", label: "Modellek & Szerver", icon: Cpu },
@@ -47,6 +53,18 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
   const [inboxSummary, setInboxSummary] = useState<InboxSummary | null>(null);
   const [checking, setChecking] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onGlobalKeyDown);
+    return () => window.removeEventListener("keydown", onGlobalKeyDown);
+  }, []);
 
   useEffect(() => {
     const token = getToken();
@@ -152,7 +170,7 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
                 G-Brain
               </p>
               <p className="text-[11px] font-mono text-slate-400">
-                v0.3 · Personal AI
+                v0.4 · Personal AI
               </p>
             </div>
           </Link>
@@ -264,6 +282,18 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
           </div>
 
           <div className="flex shrink-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              title="Gyorsparancsok (Ctrl+K)"
+              className="hidden h-9 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 text-xs text-slate-400 hover:border-indigo-500/40 hover:bg-white/[0.06] hover:text-slate-200 transition md:inline-flex"
+            >
+              <Search className="h-3.5 w-3.5 text-slate-500" />
+              <span className="hidden lg:inline">Parancsok...</span>
+              <kbd className="rounded border border-white/10 bg-surface-950 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                Ctrl+K
+              </kbd>
+            </button>
             {badgeCount > 0 && pathname !== "/inbox" && (
               <Link
                 href="/inbox"
@@ -291,6 +321,11 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
 
         <main className="flex-1 p-4 sm:p-6 animate-page-in">{children}</main>
       </div>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+      />
     </div>
   );
 }

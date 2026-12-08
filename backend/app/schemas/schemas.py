@@ -419,3 +419,106 @@ class BookingCheckResultOut(BaseModel):
     created_notifications: int
     summary: str
     inbox_items: list[InboxItemOut]
+
+
+# --- Memory & Knowledge Base (RAG-ready) ---
+class MemoryRuleCreate(BaseModel):
+    title: str = Field(min_length=2, max_length=160)
+    content: str = Field(min_length=3)
+    category: Literal["preference", "coding", "schedule", "finance", "general"] = "preference"
+    is_active: bool = True
+
+
+class MemoryRuleUpdate(BaseModel):
+    title: str | None = None
+    content: str | None = None
+    category: Literal["preference", "coding", "schedule", "finance", "general"] | None = None
+    is_active: bool | None = None
+
+
+class MemoryRuleOut(BaseModel):
+    id: int
+    title: str
+    content: str
+    category: str
+    is_active: bool
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class KnowledgeDocCreate(BaseModel):
+    title: str = Field(min_length=2, max_length=200)
+    filename: str = "jegyzet.md"
+    category: str = "notes"
+    content: str = Field(min_length=3)
+    tags: list[str] = Field(default_factory=list)
+
+
+class KnowledgeDocOut(BaseModel):
+    id: int
+    title: str
+    filename: str
+    category: str
+    content: str
+    tags: list[str]
+    char_count: int
+    created_at: datetime
+
+
+# --- Integrations (Telegram / Webhook) & Background Scheduler ---
+class NotificationSettingsOut(BaseModel):
+    telegram_enabled: bool
+    telegram_chat_id: str
+    has_telegram_token: bool
+    webhook_enabled: bool
+    webhook_url: str
+    notify_on_urgent: bool
+    notify_on_approval: bool
+    notify_on_reminders: bool
+
+
+class NotificationSettingsUpdate(BaseModel):
+    telegram_enabled: bool | None = None
+    telegram_bot_token: str | None = None
+    telegram_chat_id: str | None = None
+    webhook_enabled: bool | None = None
+    webhook_url: str | None = None
+    notify_on_urgent: bool | None = None
+    notify_on_approval: bool | None = None
+    notify_on_reminders: bool | None = None
+
+
+class NotificationTestResponse(BaseModel):
+    ok: bool
+    channel: str
+    message: str
+
+
+class SchedulerStatusOut(BaseModel):
+    enabled: bool
+    running: bool
+    interval_seconds: int
+    last_tick_at: datetime | None
+    total_ticks: int
+    auto_reminders_sent: int
+    auto_agent_runs: int
+
+
+class SchedulerUpdateRequest(BaseModel):
+    enabled: bool
+    interval_seconds: int | None = Field(default=None, ge=30, le=3600)
+
+
+class DailyBriefingOut(BaseModel):
+    greeting: str
+    headline: str
+    active_agents: int
+    pending_approvals: int
+    unread_notifications: int
+    active_memories: int
+    knowledge_docs: int
+    scheduler_enabled: bool
+    telegram_enabled: bool
+    upcoming_appointments: list[BookingAppointmentOut]
+    top_pending_items: list[InboxItemOut]

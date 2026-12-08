@@ -5,10 +5,23 @@ import {
   Bot,
   Code2,
   MessageSquarePlus,
+  Mic,
+  MicOff,
   SendHorizontal,
   Trash2,
   User as UserIcon,
 } from "lucide-react";
+
+interface BrowserSpeechRecognition {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
 import { AppShell } from "@/components/AppShell";
 import { GBrainAvatar } from "@/components/GBrainAvatar";
 import { MarkdownContent } from "@/components/MarkdownContent";
@@ -40,8 +53,58 @@ export default function ChatPage() {
   const [streaming, setStreaming] = useState(false);
   const [streamingContent, setStreamingContent] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+
+  const toggleVoiceInput = () => {
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setListening(false);
+      return;
+    }
+
+    const win = window as unknown as {
+      SpeechRecognition?: new () => BrowserSpeechRecognition;
+      webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setError(
+        "A jelenlegi böngésző nem támogatja a beépített hangfelismerést (Chrome / Edge ajánlott)."
+      );
+      return;
+    }
+
+    setError(null);
+    const recognition = new SpeechRec();
+    recognition.lang = "hu-HU";
+    recognition.continuous = false;
+    recognition.interimResults = true;
+
+    const baseText = input.trim();
+    recognition.onresult = (event) => {
+      let transcript = "";
+      for (let i = 0; i < event.results.length; i++) {
+        transcript += event.results[i][0]?.transcript || "";
+      }
+      setInput(baseText ? `${baseText} ${transcript.trim()}` : transcript.trim());
+    };
+    recognition.onerror = (evt) => {
+      if (evt.error && evt.error !== "aborted") {
+        setError(`Hangfelismerési hiba: ${evt.error}`);
+      }
+      setListening(false);
+    };
+    recognition.onend = () => {
+      setListening(false);
+    };
+
+    recognitionRef.current = recognition;
+    setListening(true);
+    recognition.start();
+  };
 
   const loadInitial = useCallback(async () => {
     try {
@@ -419,6 +482,27 @@ export default function ChatPage() {
                 className="input-dark h-auto min-h-[48px] resize-none py-2.5"
                 disabled={streaming}
               />
+              <button
+                type="button"
+                onClick={toggleVoiceInput}
+                disabled={streaming}
+                title={
+                  listening
+                    ? "Hangfelvétel leállítása"
+                    : "Magyar hangbevitel (mikrofon)"
+                }
+                className={`inline-flex h-[48px] w-[48px] shrink-0 items-center justify-center rounded-xl border transition ${
+                  listening
+                    ? "border-red-500/60 bg-red-500/20 text-red-300 animate-pulse"
+                    : "border-white/10 bg-white/[0.04] text-slate-300 hover:border-indigo-500/40 hover:bg-white/[0.08] hover:text-white"
+                }`}
+              >
+                {listening ? (
+                  <MicOff className="h-4 w-4" />
+                ) : (
+                  <Mic className="h-4 w-4" />
+                )}
+              </button>
               <button
                 type="submit"
                 disabled={streaming || !input.trim()}
