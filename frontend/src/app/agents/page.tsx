@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { GBrainAvatar, type GBrainTheme } from "@/components/GBrainAvatar";
+import { showToast } from "@/components/ToastProvider";
 import { api } from "@/lib/api";
 import type { AgentItem, AgentRunResult, ModelInfo } from "@/lib/types";
 
@@ -182,6 +183,9 @@ export default function AgentsPage() {
       setLastResult(res);
       setInstructions((prev) => ({ ...prev, [agent.id]: "" }));
       window.dispatchEvent(new Event("gbrain:inbox-updated"));
+      showToast(`${agent.name} lefutott (${res.run.latency_ms} ms)`, {
+        description: res.inbox_item.title,
+      });
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Ügynök futtatási hiba történt."

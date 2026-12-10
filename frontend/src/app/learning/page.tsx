@@ -20,8 +20,10 @@ import {
   X,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { triggerCelebration } from "@/components/CelebrationBurst";
 import { GBrainAvatar } from "@/components/GBrainAvatar";
 import { MarkdownContent } from "@/components/MarkdownContent";
+import { showToast } from "@/components/ToastProvider";
 import { api } from "@/lib/api";
 import type {
   DailyChallengeItem,
@@ -139,6 +141,16 @@ export default function LearningPage() {
       );
       setChallenge(updated);
       await refreshSummary();
+      if ((updated.score ?? 0) >= 80) {
+        triggerCelebration();
+        showToast(`Kiváló megoldás: ${updated.score}/100 pont! 🎉`, {
+          description: "Mentor-GBrain büszke rád!",
+        });
+      } else {
+        showToast(`Kiértékelés kész: ${updated.score ?? 0}/100 pont`, {
+          kind: "info",
+        });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -153,8 +165,20 @@ export default function LearningPage() {
 
   const handleToggleHabit = async (habit: DailyHabitItem) => {
     const updated = await api.toggleHabitToday(habit.id);
-    setHabits((prev) => prev.map((h) => (h.id === habit.id ? updated : h)));
+    const nextList = habits.map((h) => (h.id === habit.id ? updated : h));
+    setHabits(nextList);
     await refreshSummary();
+    if (updated.completed_today) {
+      const allDone = nextList.length > 0 && nextList.every((h) => h.completed_today);
+      if (allDone) {
+        triggerCelebration();
+        showToast("Minden napi szokásod kész ma! 🔥", {
+          description: "Szuper fókusz, tartsd meg a sorozatot!",
+        });
+      } else {
+        showToast(`Pipálva: ${updated.title}`, { kind: "success" });
+      }
+    }
   };
 
   const handleCreateHabit = async (e: React.FormEvent) => {
@@ -217,9 +241,24 @@ export default function LearningPage() {
   const handleReviewCard = async (rating: "hard" | "good" | "easy") => {
     if (!currentCard) return;
     const updated = await api.reviewFlashcard(currentCard.id, rating);
-    setCards((prev) => prev.map((c) => (c.id === currentCard.id ? updated : c)));
+    const nextCards = cards.map((c) => (c.id === currentCard.id ? updated : c));
+    setCards(nextCards);
     setFlipped(false);
     await refreshSummary();
+    const remainingDue = nextCards.filter((c) => c.is_due).length;
+    if (remainingDue === 0) {
+      triggerCelebration();
+      showToast("Minden esedékes kártya átnézve! 🎓");
+    } else {
+      showToast(
+        rating === "easy"
+          ? "Szuper! Hosszabb ismétlési időre téve."
+          : rating === "good"
+          ? `Következő szint: Leitner Box ${updated.box}`
+          : "Holnap újra átnézzük!",
+        { kind: "info" }
+      );
+    }
   };
 
   const handleCreateCard = async (e: React.FormEvent) => {
@@ -613,29 +652,48 @@ export default function LearningPage() {
                 </div>
               ) : (
                 <div className="mt-5 space-y-5">
+                  {/* True 3D Flip Card */}
                   <div
                     onClick={() => setFlipped((f) => !f)}
-                    className="cursor-pointer rounded-2xl border border-indigo-500/35 bg-gradient-to-br from-surface-950 via-surface-900 to-indigo-950/30 p-8 text-center transition hover:border-indigo-400/60"
+                    className="perspective-1200 cursor-pointer select-none"
                   >
-                    <div className="mb-4 flex items-center justify-between font-mono text-[11px] text-slate-400">
-                      <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-cyan-300">
-                        {currentCard.topic}
-                      </span>
-                      <span>
-                        Leitner Box {currentCard.box}/5 ·{" "}
-                        {flipped ? "VÁLASZ" : "KÉRDÉS"}
-                      </span>
+                    <div
+                      className={`preserve-3d relative min-h-[240px] w-full transition-transform duration-500 ease-out ${
+                        flipped ? "rotate-y-180" : ""
+                      }`}
+                    >
+                      {/* Front Face */}
+                      <div className="backface-hidden absolute inset-0 flex flex-col justify-between rounded-2xl border border-indigo-500/35 bg-gradient-to-br from-surface-950 via-surface-900 to-indigo-950/35 p-7 text-center shadow-xl shadow-black/30 hover:border-indigo-400/60">
+                        <div className="flex items-center justify-between font-mono text-[11px] text-slate-400">
+                          <span className="rounded-md bg-white/[0.06] px-2.5 py-0.5 text-cyan-300">
+                            {currentCard.topic}
+                          </span>
+                          <span>Leitner Box {currentCard.box}/5 · KÉRDÉS</span>
+                        </div>
+                        <p className="my-4 text-base font-medium leading-relaxed text-white">
+                          {currentCard.front}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          Kattints a kártyára a 3D átfordításhoz ↻
+                        </p>
+                      </div>
+
+                      {/* Back Face */}
+                      <div className="backface-hidden rotate-y-180 absolute inset-0 flex flex-col justify-between rounded-2xl border border-emerald-500/40 bg-gradient-to-br from-surface-950 via-surface-900 to-emerald-950/30 p-7 text-center shadow-xl shadow-black/30">
+                        <div className="flex items-center justify-between font-mono text-[11px] text-slate-400">
+                          <span className="rounded-md bg-emerald-500/15 px-2.5 py-0.5 text-emerald-300">
+                            {currentCard.topic}
+                          </span>
+                          <span className="text-emerald-300">VÁLASZ</span>
+                        </div>
+                        <p className="my-4 text-sm font-medium leading-relaxed text-slate-100">
+                          {currentCard.back}
+                        </p>
+                        <p className="text-[11px] text-emerald-300/80">
+                          Értékeld alább, mennyire ment könnyen!
+                        </p>
+                      </div>
                     </div>
-
-                    <p className="min-h-[96px] flex items-center justify-center text-base font-medium leading-relaxed text-white">
-                      {flipped ? currentCard.back : currentCard.front}
-                    </p>
-
-                    <p className="mt-4 text-[11px] text-slate-500">
-                      {flipped
-                        ? "Értékeld alább, mennyire ment könnyen!"
-                        : "Kattints a kártyára a válasz megfordításához"}
-                    </p>
                   </div>
 
                   {!flipped ? (
@@ -691,11 +749,13 @@ export default function LearningPage() {
                     className="flex items-start justify-between gap-2 rounded-xl border border-white/[0.07] bg-surface-950/70 p-3"
                   >
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2 font-mono text-[10px]">
-                        <span className="text-cyan-300">{c.topic}</span>
-                        <span className="text-slate-500">Box {c.box}</span>
+                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                        <span className="max-w-[130px] truncate text-cyan-300">
+                          {c.topic}
+                        </span>
+                        <span className="shrink-0 text-slate-500">Box {c.box}</span>
                         {c.is_due && (
-                          <span className="rounded bg-rose-500/20 px-1.5 text-rose-300">
+                          <span className="shrink-0 rounded bg-rose-500/20 px-1.5 text-rose-300">
                             esedékes
                           </span>
                         )}

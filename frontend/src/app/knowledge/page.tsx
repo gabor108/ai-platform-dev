@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { MarkdownContent } from "@/components/MarkdownContent";
+import { showToast } from "@/components/ToastProvider";
 import { api } from "@/lib/api";
 import type { KnowledgeDoc, MemoryRule } from "@/lib/types";
 
@@ -166,6 +167,9 @@ export default function KnowledgePage() {
       setNotice(
         `${created.length} új Spaced Repetition tanulókártya generálva a(z) „${doc.title}” dokumentumból! Megtalálod a Tanulás & Fejlődés oldalon.`
       );
+      showToast(`${created.length} új tanulókártya generálva! 🎓`, {
+        description: doc.title,
+      });
     } finally {
       setGeneratingDocId(null);
     }

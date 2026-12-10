@@ -21,6 +21,7 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { GBrainAvatar } from "@/components/GBrainAvatar";
 import { StatCard } from "@/components/StatCard";
+import { showToast } from "@/components/ToastProvider";
 import { api } from "@/lib/api";
 import type { DailyBriefing, DashboardStats } from "@/lib/types";
 
@@ -89,9 +90,12 @@ export default function DashboardPage() {
   const handleDailyRun = async () => {
     setRunningDaily(true);
     try {
-      await api.runAllAgents();
+      const results = await api.runAllAgents();
       window.dispatchEvent(new Event("gbrain:inbox-updated"));
       await loadStats(true);
+      showToast(`Napi G-Brain ellenőrzés kész (${results.length} ügynök)!`, {
+        description: "Az új jelentések megérkeztek az Értesítések közé.",
+      });
     } finally {
       setRunningDaily(false);
     }
@@ -312,7 +316,7 @@ export default function DashboardPage() {
                   </div>
 
                   <div className="relative z-10 grid h-full grid-cols-7 gap-3">
-                    {stats.daily_series.map((point) => {
+                    {stats.daily_series.map((point, idx) => {
                       const barHeightPx =
                         point.requests === 0
                           ? 6
@@ -337,10 +341,11 @@ export default function DashboardPage() {
                               {point.requests}
                             </span>
                             <div
-                              className="w-full max-w-[68px] rounded-t-lg bg-gradient-to-t from-indigo-600/85 to-cyan-400/95 transition-all duration-300 group-hover:brightness-125"
+                              className="animate-bar-grow w-full max-w-[68px] rounded-t-lg bg-gradient-to-t from-indigo-600/85 to-cyan-400/95 transition-all duration-300 group-hover:brightness-125"
                               style={{
                                 height: `${barHeightPx}px`,
                                 opacity: point.requests === 0 ? 0.22 : 1,
+                                animationDelay: `${idx * 55}ms`,
                               }}
                               title={`${point.date}: ${point.requests} kérés, ${point.tokens} token`}
                             />

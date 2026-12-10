@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId, useState } from "react";
+import React, { useId, useRef, useState } from "react";
 
 export type GBrainTheme =
   | "indigo"
@@ -16,13 +16,48 @@ interface GBrainAvatarProps {
   theme?: GBrainTheme;
   floatDelayMs?: number;
   interactive?: boolean;
+  showSpeechOnClick?: boolean;
+  speechLines?: string[];
   className?: string;
 }
 
 const SIZE_CLASSES = {
-  sm: "h-11 w-11",
+  sm: "h-10 w-10",
   md: "h-14 w-14",
   lg: "h-20 w-20",
+};
+
+const DEFAULT_QUIPS: Record<GBrainTheme, string[]> = {
+  indigo: [
+    "Készen állok egy kis kódolásra! 💻",
+    "Tiszta architektúra, nulla bug! ⚡",
+    "Szia Gábor! Mit építünk ma?",
+  ],
+  cyan: [
+    "A postafiókod tiszta és rendezett! 📬",
+    "Kiszűrtem a zajt, csak a fontosak maradtak!",
+    "Naptár és levelek figyelés alatt! ✨",
+  ],
+  emerald: [
+    "A pénztárcád ma biztonságban van! 💰",
+    "Figyelem a számlákat és limiteket!",
+    "Nulla gyanús terhelés ma! ✅",
+  ],
+  amber: [
+    "Minden szerver és végpont zöld! 📡",
+    "0% hibaarány, készen az új GPU gépre!",
+    "Őrszem poszton — minden stabil! 🛡️",
+  ],
+  violet: [
+    "Figyelem a fodrászod szabad helyeit! ✂️",
+    "Nem fogsz lekésni egy időpontot sem! ⏰",
+    "Szólok, amint nyílik jó idősáv! 📅",
+  ],
+  rose: [
+    "5 perc tanulás ma = +100 XP! 🎓",
+    "Pörgessük át a kártyákat, Gábor! 🔥",
+    "Minden nap egy picivel profibb vagy! 🚀",
+  ],
 };
 
 const THEME_PALETTES: Record<
@@ -39,6 +74,7 @@ const THEME_PALETTES: Record<
     halo: string;
     orbitDot: string;
     shadow: string;
+    bubbleBorder: string;
   }
 > = {
   indigo: {
@@ -53,6 +89,7 @@ const THEME_PALETTES: Record<
     halo: "from-indigo-500/50 via-violet-500/35 to-cyan-400/50",
     orbitDot: "bg-cyan-300 shadow-cyan-400",
     shadow: "drop-shadow-[0_6px_14px_rgba(99,102,241,0.45)]",
+    bubbleBorder: "border-indigo-400/45 text-indigo-100",
   },
   cyan: {
     stop0: "#38bdf8",
@@ -66,6 +103,7 @@ const THEME_PALETTES: Record<
     halo: "from-cyan-400/50 via-sky-500/35 to-blue-500/50",
     orbitDot: "bg-sky-300 shadow-sky-400",
     shadow: "drop-shadow-[0_6px_14px_rgba(6,182,212,0.45)]",
+    bubbleBorder: "border-cyan-400/45 text-cyan-100",
   },
   emerald: {
     stop0: "#34d399",
@@ -79,6 +117,7 @@ const THEME_PALETTES: Record<
     halo: "from-emerald-400/50 via-teal-500/35 to-green-400/45",
     orbitDot: "bg-emerald-300 shadow-emerald-400",
     shadow: "drop-shadow-[0_6px_14px_rgba(16,185,129,0.45)]",
+    bubbleBorder: "border-emerald-400/45 text-emerald-100",
   },
   amber: {
     stop0: "#fbbf24",
@@ -92,6 +131,7 @@ const THEME_PALETTES: Record<
     halo: "from-amber-400/50 via-orange-500/35 to-yellow-400/45",
     orbitDot: "bg-amber-300 shadow-amber-400",
     shadow: "drop-shadow-[0_6px_14px_rgba(245,158,11,0.45)]",
+    bubbleBorder: "border-amber-400/45 text-amber-100",
   },
   violet: {
     stop0: "#c084fc",
@@ -105,6 +145,7 @@ const THEME_PALETTES: Record<
     halo: "from-violet-500/50 via-fuchsia-500/35 to-pink-500/45",
     orbitDot: "bg-fuchsia-300 shadow-fuchsia-400",
     shadow: "drop-shadow-[0_6px_14px_rgba(168,85,247,0.45)]",
+    bubbleBorder: "border-violet-400/45 text-violet-100",
   },
   rose: {
     stop0: "#fb7185",
@@ -118,6 +159,7 @@ const THEME_PALETTES: Record<
     halo: "from-rose-500/50 via-pink-500/35 to-orange-400/45",
     orbitDot: "bg-rose-300 shadow-rose-400",
     shadow: "drop-shadow-[0_6px_14px_rgba(244,63,94,0.45)]",
+    bubbleBorder: "border-rose-400/45 text-rose-100",
   },
 };
 
@@ -127,20 +169,50 @@ export function GBrainAvatar({
   theme = "indigo",
   floatDelayMs = 0,
   interactive = true,
+  showSpeechOnClick = true,
+  speechLines,
   className = "",
 }: GBrainAvatarProps) {
   const uid = useId().replace(/:/g, "");
   const [hopping, setHopping] = useState(false);
+  const [speech, setSpeech] = useState<{ id: number; text: string } | null>(
+    null
+  );
+  const quipIndexRef = useRef(0);
 
   const palette = THEME_PALETTES[theme] || THEME_PALETTES.indigo;
   const isSleep = mood === "sleep";
   const isEnergetic = !isSleep && (mood === "thinking" || hopping);
   const isAlert = mood === "alert";
 
-  const triggerHop = () => {
-    if (!interactive || isSleep) return;
+  const handleClick = (e: React.MouseEvent) => {
+    if (!interactive) return;
+    if (showSpeechOnClick) {
+      e.stopPropagation();
+    }
+    if (isSleep) {
+      if (showSpeechOnClick) {
+        const id = Date.now();
+        setSpeech({ id, text: "Zzz... kapcsold be, hogy dolgozzak! 😴" });
+        setTimeout(() => setSpeech((s) => (s?.id === id ? null : s)), 2900);
+      }
+      return;
+    }
+
     setHopping(true);
     setTimeout(() => setHopping(false), 900);
+
+    if (showSpeechOnClick) {
+      const pool =
+        speechLines && speechLines.length > 0
+          ? speechLines
+          : DEFAULT_QUIPS[theme] || DEFAULT_QUIPS.indigo;
+      const text = pool[quipIndexRef.current % pool.length];
+      quipIndexRef.current += 1;
+      const id = Date.now();
+      setSpeech({ id, text });
+      setTimeout(() => setSpeech((s) => (s?.id === id ? null : s)), 2900);
+    }
   };
 
   const bodyGradId = `gbrainBody-${uid}`;
@@ -148,7 +220,7 @@ export function GBrainAvatar({
 
   return (
     <div
-      onClick={triggerHop}
+      onClick={handleClick}
       onMouseEnter={() => {
         if (interactive && !isSleep && !hopping) {
           setHopping(true);
@@ -163,9 +235,19 @@ export function GBrainAvatar({
           : "G-Brain"
       }
       className={`relative inline-flex shrink-0 items-center justify-center select-none ${
-        interactive && !isSleep ? "cursor-pointer" : ""
+        interactive ? "cursor-pointer" : ""
       } ${SIZE_CLASSES[size]} ${className}`}
     >
+      {/* Interactive speech bubble (left-anchored so it never clips on left-edge cards) */}
+      {speech && (
+        <div
+          key={speech.id}
+          className={`pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-max max-w-[240px] rounded-xl border bg-surface-950/95 px-3 py-1.5 text-left text-[11px] font-medium shadow-xl shadow-black/50 backdrop-blur-md animate-bubble-pop ${palette.bubbleBorder}`}
+        >
+          {speech.text}
+        </div>
+      )}
+
       {/* Pulsing ambient neural halo */}
       <span
         className={`pointer-events-none absolute inset-0 rounded-2xl blur-md ${

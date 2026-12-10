@@ -14,6 +14,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { showToast } from "@/components/ToastProvider";
 import { api } from "@/lib/api";
 import type {
   NotificationSettings,
@@ -126,6 +127,11 @@ export default function IntegrationsPage() {
       });
       setSched(updated);
       setNotice("Háttér-ütemező beállításai frissítve!");
+      showToast("Háttér-ütemező frissítve!", {
+        description: updated.enabled
+          ? `Aktív (${updated.interval_seconds} mp ciklus)`
+          : "Szüneteltetve",
+      });
     } finally {
       setSavingSched(false);
     }

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { MarkdownContent } from "@/components/MarkdownContent";
+import { showToast } from "@/components/ToastProvider";
 import { api } from "@/lib/api";
 import type { InboxItem, InboxSummary } from "@/lib/types";
 
@@ -79,6 +80,15 @@ export default function InboxPage() {
       const sum = await api.getInboxSummary();
       setSummary(sum);
       window.dispatchEvent(new Event("gbrain:inbox-updated"));
+      showToast(
+        decision === "approved"
+          ? "Művelet jóváhagyva!"
+          : "Művelet elutasítva.",
+        {
+          kind: decision === "approved" ? "success" : "info",
+          description: item.agent_name,
+        }
+      );
     } finally {
       setBusyId(null);
     }

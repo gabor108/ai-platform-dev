@@ -13,6 +13,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { showToast } from "@/components/ToastProvider";
 import { api } from "@/lib/api";
 import type {
   ModelInfo,
@@ -153,6 +154,7 @@ export default function ModelsPage() {
       setRouting(updated);
       setCloudKey("");
       setNotice("Okos Modell-Router és Hybrid beállítások elmentve!");
+      showToast("Modell-Router szabályok elmentve!");
     } finally {
       setSavingRouting(false);
     }

@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { GBrainAvatar } from "@/components/GBrainAvatar";
+import { showToast } from "@/components/ToastProvider";
 import { api } from "@/lib/api";
 import type {
   BookingAppointment,
@@ -117,6 +118,9 @@ export default function BookingsPage() {
       setCheckResult(res);
       await loadData();
       window.dispatchEvent(new Event("gbrain:inbox-updated"));
+      showToast("Időpont-GBrain ellenőrzés kész!", {
+        description: `${res.checked_watchers} figyelő · ${res.upcoming_appointments} közelgő foglalás`,
+      });
     } finally {
       setChecking(false);
     }
