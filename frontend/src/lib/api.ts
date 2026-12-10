@@ -4,8 +4,10 @@ import type {
   AgentRunResult,
   ApiKeyCreated,
   ApiKeyItem,
+  ArenaCompareResult,
   BookingAppointment,
   BookingCheckResult,
+  ChatAttachment,
   ChatMessage,
   ConversationDetail,
   ConversationSummary,
@@ -27,6 +29,7 @@ import type {
   ModelRouting,
   NotificationSettings,
   NotificationTestResult,
+  ProjectItem,
   ProviderSettings,
   ProviderTestResult,
   SchedulerStatus,
@@ -171,12 +174,16 @@ export const api = {
     }),
 
   // Conversations
-  listConversations: () => request<ConversationSummary[]>("/api/conversations"),
+  listConversations: (projectId?: number | null) => {
+    const suffix = projectId ? `?project_id=${projectId}` : "";
+    return request<ConversationSummary[]>(`/api/conversations${suffix}`);
+  },
   createConversation: (payload: {
     title?: string;
     model?: string;
     preset_id?: string;
     system_prompt?: string;
+    project_id?: number | null;
   }) =>
     request<ConversationDetail>("/api/conversations", {
       method: "POST",
@@ -186,7 +193,13 @@ export const api = {
     request<ConversationDetail>(`/api/conversations/${id}`),
   updateConversation: (
     id: number,
-    payload: { title?: string; model?: string; preset_id?: string; system_prompt?: string }
+    payload: {
+      title?: string;
+      model?: string;
+      preset_id?: string;
+      system_prompt?: string;
+      project_id?: number | null;
+    }
   ) =>
     request<ConversationSummary>(`/api/conversations/${id}`, {
       method: "PATCH",
@@ -194,6 +207,45 @@ export const api = {
     }),
   deleteConversation: (id: number) =>
     request<void>(`/api/conversations/${id}`, { method: "DELETE" }),
+
+  // Projects & Side-by-Side Model Arena
+  listProjects: () => request<ProjectItem[]>("/api/projects"),
+  createProject: (payload: {
+    name: string;
+    description?: string;
+    color?: string;
+    custom_instructions?: string;
+  }) =>
+    request<ProjectItem>("/api/projects", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateProject: (
+    id: number,
+    payload: {
+      name?: string;
+      description?: string;
+      color?: string;
+      custom_instructions?: string;
+    }
+  ) =>
+    request<ProjectItem>(`/api/projects/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteProject: (id: number) =>
+    request<void>(`/api/projects/${id}`, { method: "DELETE" }),
+
+  compareModelsArena: (payload: {
+    prompt: string;
+    model_a: string;
+    model_b: string;
+    system_prompt?: string;
+  }) =>
+    request<ArenaCompareResult>("/api/arena/compare", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 
   // Multi-Agent & Proactive Inbox
   listAgents: () => request<AgentItem[]>("/api/agents"),
@@ -527,6 +579,8 @@ export const api = {
       model?: string;
       temperature?: number;
       use_knowledge?: boolean;
+      use_web_search?: boolean;
+      attachments?: ChatAttachment[];
     },
     handlers: {
       onDelta: (chunk: string) => void;

@@ -88,6 +88,92 @@ def _build_mock_reply(messages: list[dict[str, str]], model: str) -> str:
 
     lower = last_user.lower()
 
+    if any(
+        k in lower
+        for k in (
+            "landing",
+            "weboldal",
+            "html",
+            "preview",
+            "előnézet",
+            "oldalt",
+            "portfólió",
+            "kalkulátor",
+            "/web",
+        )
+    ):
+        return (
+            f"Elkészítettem az interaktív weboldalt a **{model}** *(Demo mód)* profillal! "
+            "Kattints a kódblokk fejlécében az **Élő Előnézet** gombra, és máris látod mellette működés közben:\n\n"
+            "```html\n"
+            "<!DOCTYPE html>\n"
+            "<html lang=\"hu\">\n"
+            "<head>\n"
+            "  <meta charset=\"UTF-8\" />\n"
+            "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n"
+            "  <title>G-Brain Live Preview</title>\n"
+            "  <script src=\"https://cdn.tailwindcss.com\"></script>\n"
+            "</head>\n"
+            "<body class=\"min-h-screen bg-[#07090e] text-slate-100 font-sans antialiased\">\n"
+            "  <div class=\"mx-auto max-w-4xl px-6 py-12\">\n"
+            "    <nav class=\"flex items-center justify-between border-b border-white/10 pb-5\">\n"
+            "      <div class=\"flex items-center gap-2.5\">\n"
+            "        <span class=\"inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 font-bold text-white shadow-lg\">G</span>\n"
+            "        <span class=\"font-bold tracking-tight text-white\">G-Brain Studio</span>\n"
+            "      </div>\n"
+            "      <span class=\"rounded-full border border-emerald-500/30 bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-300\">Live Preview Aktív</span>\n"
+            "    </nav>\n"
+            "    <section class=\"mt-12 text-center\">\n"
+            "      <h1 class=\"bg-gradient-to-r from-indigo-400 via-cyan-300 to-emerald-300 bg-clip-text text-4xl font-extrabold tracking-tight text-transparent sm:text-5xl\">\n"
+            "        Saját AI által épített élő weboldal\n"
+            "      </h1>\n"
+            "      <p class=\"mx-auto mt-4 max-w-xl text-sm leading-relaxed text-slate-400\">\n"
+            "        Ez a felület élőben, interaktívan fut a G-Brain Canvas oldalsó panelben. Próbáld ki az alábbi számlálót vagy szerkeszd át a kódot!\n"
+            "      </p>\n"
+            "      <div class=\"mt-8 flex flex-wrap items-center justify-center gap-3\">\n"
+            "        <button id=\"boostBtn\" class=\"rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 hover:brightness-110 transition\">\n"
+            "          ⚡ Interaktív Boost (<span id=\"cnt\">0</span>)\n"
+            "        </button>\n"
+            "        <button id=\"themeBtn\" class=\"rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-sm font-medium text-slate-200 hover:bg-white/10 transition\">\n"
+            "          🎨 Kiemelés váltása\n"
+            "        </button>\n"
+            "      </div>\n"
+            "    </section>\n"
+            "    <section class=\"mt-12 grid gap-4 sm:grid-cols-3\">\n"
+            "      <div class=\"rounded-2xl border border-white/10 bg-white/[0.03] p-5\">\n"
+            "        <p class=\"text-xs font-semibold uppercase tracking-wider text-indigo-300\">Gyorsaság</p>\n"
+            "        <p class=\"mt-2 text-2xl font-bold text-white\">100% Lokális</p>\n"
+            "        <p class=\"mt-1 text-xs text-slate-400\">Azonnali előnézet Desktop, Tablet és Mobil nézetben.</p>\n"
+            "      </div>\n"
+            "      <div class=\"rounded-2xl border border-white/10 bg-white/[0.03] p-5\">\n"
+            "        <p class=\"text-xs font-semibold uppercase tracking-wider text-cyan-300\">Szerkeszthető</p>\n"
+            "        <p class=\"mt-2 text-2xl font-bold text-white\">Élő Kód</p>\n"
+            "        <p class=\"mt-1 text-xs text-slate-400\">Válts a Kód fülre, módosíts bármit és azonnal frissül!</p>\n"
+            "      </div>\n"
+            "      <div class=\"rounded-2xl border border-white/10 bg-white/[0.03] p-5\">\n"
+            "        <p class=\"text-xs font-semibold uppercase tracking-wider text-emerald-300\">Export</p>\n"
+            "        <p class=\"mt-2 text-2xl font-bold text-white\">1 Kattintás</p>\n"
+            "        <p class=\"mt-1 text-xs text-slate-400\">Letölthető kész HTML fájlként vagy új böngészőfülön.</p>\n"
+            "      </div>\n"
+            "    </section>\n"
+            "  </div>\n"
+            "  <script>\n"
+            "    let count = 0;\n"
+            "    const btn = document.getElementById('boostBtn');\n"
+            "    const cnt = document.getElementById('cnt');\n"
+            "    btn.addEventListener('click', () => { count++; cnt.textContent = count; });\n"
+            "    let alt = false;\n"
+            "    document.getElementById('themeBtn').addEventListener('click', () => {\n"
+            "      alt = !alt;\n"
+            "      document.body.style.background = alt ? '#0b1120' : '#07090e';\n"
+            "    });\n"
+            "  </script>\n"
+            "</body>\n"
+            "</html>\n"
+            "```\n\n"
+            "Kattints a fenti **Élő Előnézet** gombra, és teszteld Desktop / Tablet / Mobil nézetben is!"
+        )
+
     if any(k in lower for k in ("fastapi", "python", "endpoint", "api", "backend")):
         return (
             f"A **{model}** *(Demo mód)* válasza a Python/FastAPI kérésedre:\n\n"

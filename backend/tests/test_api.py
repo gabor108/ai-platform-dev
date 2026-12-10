@@ -348,7 +348,7 @@ def test_learning_rag_chat_and_model_routing():
             },
         )
         assert rag_chat.status_code == 200
-        assert "Tudásbázis források felhasználva" in rag_chat.json()["assistant_message"]["content"]
+        assert "Tudásbázis források" in rag_chat.json()["assistant_message"]["content"]
 
         # Model Routing
         route_res = client.put(
@@ -363,3 +363,63 @@ def test_learning_rag_chat_and_model_routing():
         )
         assert route_res.status_code == 200
         assert route_res.json()["cloud_fallback_enabled"] is True
+
+
+def test_projects_arena_and_chat_pro_features():
+    with TestClient(app) as client:
+        headers = _auth_headers(client)
+
+        # Seeded projects
+        proj_res = client.get("/api/projects", headers=headers)
+        assert proj_res.status_code == 200
+        projects = proj_res.json()
+        assert len(projects) >= 2
+
+        # Create custom project + conversation inside project
+        new_p = client.post(
+            "/api/projects",
+            headers=headers,
+            json={
+                "name": "Ügyfél Landing",
+                "description": "Weboldal live preview teszt",
+                "color": "emerald",
+                "custom_instructions": "Mindig adj HTML kódot.",
+            },
+        )
+        assert new_p.status_code == 201
+        pid = new_p.json()["id"]
+
+        conv = client.post(
+            "/api/conversations",
+            headers=headers,
+            json={"project_id": pid, "title": "Landing próba"},
+        )
+        assert conv.status_code == 201
+        assert conv.json()["project_id"] == pid
+
+        # Send HTML landing request with file attachment
+        chat_res = client.post(
+            f"/api/conversations/{conv.json()['id']}/chat",
+            headers=headers,
+            json={
+                "content": "Készíts egy modern landing weboldalt live preview-val!",
+                "stream": False,
+                "attachments": [{"filename": "brand.txt", "content": "Brand: G-Brain"}],
+            },
+        )
+        assert chat_res.status_code == 200
+        assert "```html" in chat_res.json()["assistant_message"]["content"]
+
+        # Side-by-side 2-Model Arena
+        arena_res = client.post(
+            "/api/arena/compare",
+            headers=headers,
+            json={
+                "prompt": "Írj egy FastAPI végpontot!",
+                "model_a": "qwen2.5-coder:32b",
+                "model_b": "deepseek-r1:32b",
+            },
+        )
+        assert arena_res.status_code == 200
+        assert arena_res.json()["result_a"]["model"] == "qwen2.5-coder:32b"
+        assert arena_res.json()["result_b"]["model"] == "deepseek-r1:32b"

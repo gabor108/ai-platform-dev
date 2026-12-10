@@ -10,6 +10,7 @@ import {
   Bot,
   CalendarClock,
   Cpu,
+  FolderKanban,
   GraduationCap,
   KeyRound,
   LayoutDashboard,
@@ -20,6 +21,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plug,
+  Scale,
   ScrollText,
   Search,
   X,
@@ -60,7 +62,9 @@ const NAV_ITEMS = [
   { href: "/learning", label: "Tanulás & Fejlődés", icon: GraduationCap },
   { href: "/knowledge", label: "Tudásbázis", icon: BookOpen },
   { href: "/integrations", label: "Integrációk", icon: Plug },
-  { href: "/chat", label: "Fejlesztői AI Chat", icon: MessageSquareCode },
+  { href: "/chat", label: "AI Chat & Canvas", icon: MessageSquareCode },
+  { href: "/projects", label: "Projektek", icon: FolderKanban },
+  { href: "/arena", label: "Modell Aréna", icon: Scale },
   { href: "/api-keys", label: "API-kulcsok", icon: KeyRound },
   { href: "/models", label: "Modellek & Szerver", icon: Cpu },
   { href: "/logs", label: "Használati napló", icon: ScrollText },
@@ -256,7 +260,7 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
                   G-Brain
                 </p>
                 <p className="text-[11px] font-mono text-slate-400">
-                  v0.6 · Personal AI
+                  v0.7 · Pro Workstation
                 </p>
               </Link>
             )}

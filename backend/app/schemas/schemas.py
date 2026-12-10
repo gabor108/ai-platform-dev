@@ -106,6 +106,7 @@ class ConversationCreate(BaseModel):
     model: str | None = None
     preset_id: str = "developer"
     system_prompt: str | None = None
+    project_id: int | None = None
 
 
 class ConversationUpdate(BaseModel):
@@ -113,6 +114,7 @@ class ConversationUpdate(BaseModel):
     model: str | None = None
     preset_id: str | None = None
     system_prompt: str | None = None
+    project_id: int | None = None
 
 
 class MessageOut(BaseModel):
@@ -130,6 +132,7 @@ class MessageOut(BaseModel):
 
 class ConversationOut(BaseModel):
     id: int
+    project_id: int | None = None
     title: str
     model: str
     preset_id: str
@@ -145,12 +148,19 @@ class ConversationDetailOut(ConversationOut):
     messages: list[MessageOut] = []
 
 
+class ChatAttachmentIn(BaseModel):
+    filename: str
+    content: str
+
+
 class WebChatSendRequest(BaseModel):
     content: str = Field(min_length=1)
     model: str | None = None
     temperature: float = Field(default=0.3, ge=0.0, le=2.0)
     stream: bool = True
     use_knowledge: bool = False
+    use_web_search: bool = False
+    attachments: list[ChatAttachmentIn] = Field(default_factory=list)
 
 
 # --- OpenAI-compatible API ---
@@ -648,3 +658,50 @@ class LearningSummaryOut(BaseModel):
     total_habits: int
     best_streak: int
     completed_challenges: int
+
+
+# --- Projects (Claude Projects style) & Model Arena ---
+class ProjectCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    description: str = ""
+    color: Literal["indigo", "cyan", "emerald", "amber", "violet", "rose"] = "indigo"
+    custom_instructions: str = ""
+
+
+class ProjectUpdate(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    color: Literal["indigo", "cyan", "emerald", "amber", "violet", "rose"] | None = None
+    custom_instructions: str | None = None
+
+
+class ProjectOut(BaseModel):
+    id: int
+    name: str
+    description: str
+    color: str
+    custom_instructions: str
+    conversation_count: int = 0
+    created_at: datetime
+
+
+class ArenaCompareRequest(BaseModel):
+    prompt: str = Field(min_length=2)
+    model_a: str
+    model_b: str
+    system_prompt: str = ""
+    temperature: float = Field(default=0.3, ge=0.0, le=2.0)
+
+
+class ArenaModelResult(BaseModel):
+    model: str
+    content: str
+    prompt_tokens: int
+    completion_tokens: int
+    latency_ms: int
+
+
+class ArenaCompareResponse(BaseModel):
+    prompt: str
+    result_a: ArenaModelResult
+    result_b: ArenaModelResult

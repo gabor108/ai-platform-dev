@@ -78,6 +78,7 @@ export interface ChatMessage {
 
 export interface ConversationSummary {
   id: number;
+  project_id: number | null;
   title: string;
   model: string;
   preset_id: string;
@@ -388,4 +389,33 @@ export interface LearningSummary {
   total_habits: number;
   best_streak: number;
   completed_challenges: number;
+}
+
+export interface ProjectItem {
+  id: number;
+  name: string;
+  description: string;
+  color: "indigo" | "cyan" | "emerald" | "amber" | "violet" | "rose" | string;
+  custom_instructions: string;
+  conversation_count: number;
+  created_at: string;
+}
+
+export interface ChatAttachment {
+  filename: string;
+  content: string;
+}
+
+export interface ArenaModelResult {
+  model: string;
+  content: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  latency_ms: number;
+}
+
+export interface ArenaCompareResult {
+  prompt: string;
+  result_a: ArenaModelResult;
+  result_b: ArenaModelResult;
 }

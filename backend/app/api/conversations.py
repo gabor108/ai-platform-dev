@@ -2,14 +2,14 @@ import json
 import time
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal, get_db
 from app.core.security import get_current_user
-from app.models.db_models import Conversation, Message, UsageLog, User
+from app.models.db_models import Conversation, Message, Project, UsageLog, User
 from app.schemas.schemas import (
     ConversationCreate,
     ConversationDetailOut,
@@ -26,6 +26,7 @@ from app.services.ai_provider import (
 )
 from app.services.presets import get_preset_prompt
 from app.services.settings_service import get_runtime_provider_config
+from app.services.web_search import format_web_context, perform_web_search
 
 router = APIRouter(prefix="/api/conversations", tags=["conversations"])
 
@@ -33,6 +34,7 @@ router = APIRouter(prefix="/api/conversations", tags=["conversations"])
 def _to_conversation_out(conv: Conversation, msg_count: int) -> ConversationOut:
     return ConversationOut(
         id=conv.id,
+        project_id=conv.project_id,
         title=conv.title,
         model=conv.model,
         preset_id=conv.preset_id,
@@ -45,14 +47,20 @@ def _to_conversation_out(conv: Conversation, msg_count: int) -> ConversationOut:
 
 @router.get("", response_model=list[ConversationOut])
 def list_conversations(
+    project_id: int | None = Query(default=None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    rows = (
+    query = (
         db.query(Conversation, func.count(Message.id))
         .outerjoin(Message, Message.conversation_id == Conversation.id)
         .filter(Conversation.user_id == current_user.id)
-        .group_by(Conversation.id)
+    )
+    if project_id is not None:
+        query = query.filter(Conversation.project_id == project_id)
+
+    rows = (
+        query.group_by(Conversation.id)
         .order_by(Conversation.updated_at.desc())
         .all()
     )
@@ -73,6 +81,7 @@ def create_conversation(
     )
     conv = Conversation(
         user_id=current_user.id,
+        project_id=payload.project_id,
         title=payload.title.strip() or "Új beszélgetés",
         model=(payload.model or config.default_model).strip(),
         preset_id=payload.preset_id,
@@ -133,6 +142,8 @@ def update_conversation(
             conv.system_prompt = get_preset_prompt(payload.preset_id)
     if payload.system_prompt is not None:
         conv.system_prompt = payload.system_prompt
+    if payload.project_id is not None:
+        conv.project_id = payload.project_id if payload.project_id > 0 else None
 
     conv.updated_at = datetime.now(timezone.utc)
     db.commit()
@@ -184,20 +195,31 @@ async def send_chat_message(
         clean_title = " ".join(payload.content.strip().split())
         conv.title = clean_title[:56] + ("..." if len(clean_title) > 56 else "")
 
+    stored_user_content = payload.content.strip()
+    if payload.attachments:
+        att_names = ", ".join(a.filename for a in payload.attachments)
+        stored_user_content = f"{stored_user_content}\n\n📎 *Csatolt fájlok:* `{att_names}`"
+
     user_msg = Message(
         conversation_id=conv.id,
         role="user",
-        content=payload.content.strip(),
+        content=stored_user_content,
         model=selected_model,
-        prompt_tokens=estimate_tokens(payload.content),
+        prompt_tokens=estimate_tokens(stored_user_content),
     )
     db.add(user_msg)
     conv.updated_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(user_msg)
 
-    # Assemble LLM message list (injecting active personal G-Brain memories + optional Knowledge Base)
+    # Assemble LLM message list (Project instructions + Memory + Knowledge + Web Search + Attachments)
     llm_messages: list[dict[str, str]] = []
+    project_ctx = ""
+    if conv.project_id:
+        proj = db.get(Project, conv.project_id)
+        if proj and proj.custom_instructions:
+            project_ctx = f"\n\nAktív projekt ({proj.name}) utasításai:\n{proj.custom_instructions}"
+
     memory_ctx = build_memory_context(db, current_user.id)
     knowledge_ctx = ""
     matched_doc_titles: list[str] = []
@@ -205,9 +227,43 @@ async def send_chat_message(
         knowledge_ctx, matched_doc_titles = build_knowledge_context(
             db, current_user.id, payload.content
         )
-    combined_system = (conv.system_prompt or "") + memory_ctx + knowledge_ctx
+
+    web_ctx = ""
+    web_hits = []
+    if payload.use_web_search:
+        web_hits = await perform_web_search(payload.content, max_results=3)
+        web_ctx = format_web_context(web_hits)
+
+    attachment_ctx = ""
+    if payload.attachments:
+        att_blocks = [
+            f"--- Csatolt fájl: {a.filename} ---\n{a.content[:8000]}"
+            for a in payload.attachments[:4]
+        ]
+        attachment_ctx = "\n\nFelhasználó által csatolt fájlok:\n" + "\n\n".join(att_blocks)
+
+    combined_system = (
+        (conv.system_prompt or "")
+        + project_ctx
+        + memory_ctx
+        + knowledge_ctx
+        + web_ctx
+        + attachment_ctx
+    )
     if combined_system.strip():
         llm_messages.append({"role": "system", "content": combined_system.strip()})
+
+    context_prefixes: list[str] = []
+    if payload.use_knowledge and matched_doc_titles:
+        sources_str = ", ".join(f"`{t}`" for t in matched_doc_titles)
+        context_prefixes.append(f"> 📚 **Tudásbázis források:** {sources_str}")
+    if payload.use_web_search:
+        if web_hits:
+            web_str = " · ".join(f"[{h.title}]({h.url})" for h in web_hits[:3])
+            context_prefixes.append(f"> 🌐 **Élő webkeresés források:** {web_str}")
+        else:
+            context_prefixes.append("> 🌐 **Élő webkeresés:** aktív (nem érkezett külső találat erre a kifejezésre)")
+    prefix_block = ("\n".join(context_prefixes) + "\n\n") if context_prefixes else ""
     history = (
         db.query(Message)
         .filter(Message.conversation_id == conv.id)
@@ -226,12 +282,8 @@ async def send_chat_message(
                 model=selected_model,
                 temperature=payload.temperature,
             )
-            if payload.use_knowledge and matched_doc_titles:
-                sources_str = ", ".join(f"`{t}`" for t in matched_doc_titles)
-                result.content = (
-                    f"> 📚 **Tudásbázis források felhasználva:** {sources_str}\n\n"
-                    + result.content
-                )
+            if prefix_block:
+                result.content = prefix_block + result.content
         except Exception as exc:
             raise HTTPException(status_code=502, detail=f"AI motor hiba: {exc}") from exc
 
@@ -280,11 +332,9 @@ async def send_chat_message(
         started = time.perf_counter()
         chunks: list[str] = []
         try:
-            if payload.use_knowledge and matched_doc_titles:
-                sources_str = ", ".join(f"`{t}`" for t in matched_doc_titles)
-                prefix = f"> 📚 **Tudásbázis források felhasználva:** {sources_str}\n\n"
-                chunks.append(prefix)
-                yield f"data: {json.dumps({'type': 'delta', 'content': prefix})}\n\n"
+            if prefix_block:
+                chunks.append(prefix_block)
+                yield f"data: {json.dumps({'type': 'delta', 'content': prefix_block})}\n\n"
 
             async for delta in service.stream_chat(
                 messages=llm_messages,

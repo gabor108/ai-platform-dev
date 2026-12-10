@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Eye } from "lucide-react";
+import { isRenderableLanguage } from "@/components/LivePreviewCanvas";
 
 interface MarkdownContentProps {
   content: string;
+  onOpenPreview?: (language: string, code: string) => void;
 }
 
 interface Block {
@@ -38,8 +40,24 @@ function parseBlocks(text: string): Block[] {
 }
 
 function renderInline(line: string): React.ReactNode[] {
-  const tokens = line.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g);
+  const tokens = line.split(
+    /(\[[^\]]+\]\(https?:\/\/[^)]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g
+  );
   return tokens.map((tok, i) => {
+    const linkMatch = tok.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/);
+    if (linkMatch) {
+      return (
+        <a
+          key={i}
+          href={linkMatch[2]}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-cyan-300 underline decoration-cyan-400/40 underline-offset-2 hover:text-cyan-200"
+        >
+          {linkMatch[1]}
+        </a>
+      );
+    }
     if (tok.startsWith("**") && tok.endsWith("**")) {
       return (
         <strong key={i} className="font-semibold text-white">
@@ -68,8 +86,17 @@ function renderInline(line: string): React.ReactNode[] {
   });
 }
 
-function CodeBlock({ language, code }: { language: string; code: string }) {
+function CodeBlock({
+  language,
+  code,
+  onOpenPreview,
+}: {
+  language: string;
+  code: string;
+  onOpenPreview?: (language: string, code: string) => void;
+}) {
   const [copied, setCopied] = useState(false);
+  const liveReady = isRenderableLanguage(language, code);
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(code);
@@ -79,27 +106,43 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
 
   return (
     <div className="my-3 overflow-hidden rounded-xl border border-white/10 bg-[#06080d]">
-      <div className="flex items-center justify-between border-b border-white/[0.08] bg-white/[0.03] px-3.5 py-2">
+      <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.03] px-3.5 py-2">
         <span className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
           {language}
         </span>
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white transition"
-        >
-          {copied ? (
-            <>
-              <Check className="h-3.5 w-3.5 text-emerald-400" />
-              <span className="text-emerald-300">Másolva</span>
-            </>
-          ) : (
-            <>
-              <Copy className="h-3.5 w-3.5" />
-              <span>Másolás</span>
-            </>
+        <div className="flex items-center gap-1.5">
+          {onOpenPreview && (
+            <button
+              type="button"
+              onClick={() => onOpenPreview(language, code)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                liveReady
+                  ? "border border-cyan-500/35 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25"
+                  : "border border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/10 hover:text-white"
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" />
+              {liveReady ? "Élő Előnézet" : "Canvas"}
+            </button>
           )}
-        </button>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white transition"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                <span className="text-emerald-300">Másolva</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                <span>Másolás</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
       <pre className="overflow-x-auto p-3.5 font-mono text-[13px] leading-relaxed text-slate-200">
         <code>{code}</code>
@@ -108,7 +151,7 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
   );
 }
 
-export function MarkdownContent({ content }: MarkdownContentProps) {
+export function MarkdownContent({ content, onOpenPreview }: MarkdownContentProps) {
   const blocks = parseBlocks(content);
 
   return (
@@ -120,6 +163,7 @@ export function MarkdownContent({ content }: MarkdownContentProps) {
               key={idx}
               language={block.language || "code"}
               code={block.content}
+              onOpenPreview={onOpenPreview}
             />
           );
         }

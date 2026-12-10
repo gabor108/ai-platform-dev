@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import inspect, text
 
 from app.api import (
     agents,
@@ -15,7 +16,9 @@ from app.api import (
     learning,
     models_api,
     openai_compat,
+    projects,
 )
+from app.api.projects import seed_default_projects
 from app.core.config import settings
 from app.core.database import Base, SessionLocal, engine
 from app.core.security import hash_password
@@ -25,8 +28,18 @@ from app.services.scheduler import scheduler
 from app.services.settings_service import get_runtime_provider_config
 
 
+def _ensure_schema_migrations() -> None:
+    insp = inspect(engine)
+    if "conversations" in insp.get_table_names():
+        cols = {c["name"] for c in insp.get_columns("conversations")}
+        if "project_id" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE conversations ADD COLUMN project_id INTEGER"))
+
+
 def init_db_and_seed() -> None:
     Base.metadata.create_all(bind=engine)
+    _ensure_schema_migrations()
     with SessionLocal() as db:
         admin_email = settings.default_admin_email.strip().lower()
         existing = db.query(User).filter(User.email == admin_email).first()
@@ -43,6 +56,7 @@ def init_db_and_seed() -> None:
             db.refresh(admin)
             existing = admin
         seed_default_agents_and_inbox(db, existing.id)
+        seed_default_projects(db, existing.id)
 
 
 @asynccontextmanager
@@ -79,6 +93,7 @@ app.include_router(agents.router)
 app.include_router(bookings.router)
 app.include_router(knowledge.router)
 app.include_router(learning.router)
+app.include_router(projects.router)
 app.include_router(integrations.router)
 app.include_router(openai_compat.router)
 
